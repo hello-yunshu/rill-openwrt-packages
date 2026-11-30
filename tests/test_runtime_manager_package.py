@@ -144,9 +144,16 @@ class RuntimeManagerPackageTests(unittest.TestCase):
         package_definition = makefile.split("define Package/rill-runtime-manager\n", 1)[1].split("endef", 1)[0]
         install = makefile.split("define Package/rill-runtime-manager/install", 1)[1]
         self.assertIn("PKGARCH:=all", package_definition)
+        self.assertIn("+rpcd", package_definition)
         self.assertRegex(makefile, r"define Build/Compile\s+:\s*endef")
         self.assertNotIn("/usr/bin/rill-runtime", install)
         self.assertNotIn("/usr/bin/rill-runtime", str(PACKAGE / "files"))
+
+    def test_postinst_reloads_rpcd_only_on_live_system(self):
+        makefile = (PACKAGE / "Makefile").read_text()
+        self.assertIn("define Package/rill-runtime-manager/postinst", makefile)
+        postinst = makefile.split("define Package/rill-runtime-manager/postinst", 1)[1].split("endef", 1)[0]
+        self.assertIn('[ -n "$${IPKG_INSTROOT}" ] || /etc/init.d/rpcd reload', postinst)
 
     def test_stable_preinstall_refuses_unowned_runtime_binary_and_conflicts_with_legacy(self):
         makefile = (ROOT / "package/rill-runtime/Makefile").read_text()
