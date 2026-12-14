@@ -2,21 +2,20 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rill-runtime
 PKG_VERSION:=1.5.6
-PKG_RELEASE:=0
+PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 PKG_BUILD_DIR:=$(BUILD_DIR)/rill-zig-probe
 
 include $(INCLUDE_DIR)/package.mk
 
-# Probe-only: a real recipe would stage a pinned Zig toolchain under
-# staging_dir/host (sha256-verified) instead of borrowing a host path.
-ZIG?=/workspace/zigprobe/zigpkg/ziglang/zig
+ZIG:=/workspace/zigprobe/zigpkg/ziglang/zig
 ZIG_TARGET:=x86_64-linux-musl
+ZIG_EXTRA:=-dynamic -L /workspace/zigprobe/wm/wasmtime-v49.0.6-x86_64-musl-c-api/lib -lc -lgcc_s /workspace/zigprobe/wm/wasmtime-v49.0.6-x86_64-musl-c-api/lib/libwasmtime.a
 
 define Package/rill-runtime
   SECTION:=utils
   CATEGORY:=Utilities
-  TITLE:=Rill Runtime built with Zig (feasibility probe)
+  TITLE:=Rill Runtime built with Zig (POC payload)
   DEPENDS:=+libc
   CONFLICTS:=rill-runtime-preview
 endef
@@ -27,8 +26,8 @@ define Build/Prepare
 endef
 
 define Build/Compile
-	$(ZIG) build-exe $(PKG_BUILD_DIR)/runtime_probe.zig -target $(ZIG_TARGET) \
-		--sysroot $(TOOLCHAIN_DIR) -dynamic -lc -O ReleaseSmall \
+	$(ZIG) build-exe $(PKG_BUILD_DIR)/wasmtime_probe.zig -target $(ZIG_TARGET) \
+		--sysroot $(TOOLCHAIN_DIR) -O ReleaseSmall $(ZIG_EXTRA) \
 		-femit-bin=$(PKG_BUILD_DIR)/rill-runtime
 endef
 
@@ -40,7 +39,6 @@ endef
 
 define Package/rill-runtime/preinst
 #!/bin/sh
-# Preserve a Runtime binary unless the currently installed owner is Stable.
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 [ "$${PKG_UPGRADE:-0}" = 1 ] && exit 0
 if [ -e /usr/bin/rill-runtime ] || [ -L /usr/bin/rill-runtime ]; then

@@ -31,5 +31,9 @@ pub fn main(init: std.process.Init) void {
     }
     defer c.wasmtime_component_delete(component);
 
-    writeAll(io, "{\"component\":true,\"zig_wasmtime\":\"ok\"}\n");
+    // The C API exposes the engine version only as a compile-time macro, so a
+    // Zig host can report it only through the header it was built against.
+    writeAll(io, "{\"component\":true,\"zig_wasmtime\":\"ok\",\"engine\":\"wasmtime v");
+    writeAll(io, c.WASMTIME_VERSION);
+    writeAll(io, "\"}\n");
 }
