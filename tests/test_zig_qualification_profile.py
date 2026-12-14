@@ -195,10 +195,42 @@ class ZigProfileTests(unittest.TestCase):
         errors = verify(data, arguments(artifacts_dir=Path("/nonexistent-rill-artifacts")))
         self.assertTrue(any("actual artifact inspection failed" in error for error in errors), errors)
 
+    def test_zig_profile_32_bit_target_requires_pulley_engine(self):
+        # The pinned Wasmtime release set has no armv7-musl C API, so a 32-bit
+        # matrix row can only claim WASM support through the portable engine.
+        data = zig_evidence("zig+wasmtime")
+        selected = registry_rows(("x86_64", "arm_cortex-a7_neon-vfpv4"))
+        data["targets"] = [target_row(item, index) for index, item in enumerate(selected)]
+        data["matrix"]["targets"] = [
+            {key: row[key] for key in ("openwrtVersion", "target", "subtarget", "packageArch", "pkgtype")}
+            for row in data["targets"]]
+        self.assertFails(data, "32-bit matrix target requires the pulley portable engine feature")
+        data["build"]["wasmEngine"]["features"].append("pulley")
+        self.assertPasses(data)
+
+    def test_zig_profile_apk_rows_may_share_a_basename(self):
+        # OpenWrt APKs carry the architecture in their directory, so the same
+        # file name appears once per target; uniqueness is per (pkgtype, arch).
+        data = zig_evidence()
+        apk = [item for item in entries() if item["pkgtype"] == "apk"
+               and item["packageArch"] in ("x86_64", "aarch64_generic")]
+        rows = []
+        for index, item in enumerate(apk):
+            row = target_row(item, index)
+            row["artifact"] = "rill-runtime-1.5.6-r11.apk"
+            rows.append(row)
+        data["targets"] = rows
+        data["matrix"]["targets"] = [
+            {key: row[key] for key in ("openwrtVersion", "target", "subtarget", "packageArch", "pkgtype")}
+            for row in rows]
+        self.assertPasses(data)
+        data["targets"][1] = dict(data["targets"][0])
+        self.assertFails(data, "invalid/duplicate artifact")
+
     def test_zig_triple_mapping_covers_registry_arches(self):
         self.assertEqual(zig_target("x86_64-unknown-linux-musl"), "x86_64-linux-musl")
         self.assertEqual(zig_target("aarch64-unknown-linux-musl"), "aarch64-linux-musl")
-        self.assertEqual(zig_target("armv7-unknown-linux-musleabihf"), "armv7-linux-musleabihf")
+        self.assertEqual(zig_target("armv7-unknown-linux-musleabihf"), "arm-linux-musleabihf")
         with self.assertRaises(ValueError):
             zig_target("x86_64-linux-musl")
 

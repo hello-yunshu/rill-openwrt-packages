@@ -173,7 +173,14 @@ ENGINE_ASSET_PREFIX = "https://github.com/bytecodealliance/wasmtime/releases/dow
 
 
 def zig_target(rust_target: str) -> str:
-    """Translate an OpenWrt platform triple into the matching Zig triple."""
+    """Translate an OpenWrt platform triple into the matching Zig triple.
+
+    Zig names 32-bit ARM `arm`, not `armv7`: the CPU level is a `-mcpu` choice
+    that is not part of the triple, so the rustc `armv7` prefix does not carry
+    over. The Zig 0.17.1 compiler rejects `armv7-...` outright.
+    """
+    if rust_target == "armv7-unknown-linux-musleabihf":
+        return "arm-linux-musleabihf"
     if rust_target.endswith("-unknown-linux-musl"):
         return rust_target[: -len("-unknown-linux-musl")] + "-linux-musl"
     if rust_target.endswith("-unknown-linux-musleabihf"):
@@ -375,9 +382,13 @@ def verify_zig_v5(data: dict, args: argparse.Namespace) -> list[str]:
         if "binarySize" in row and (type(row["binarySize"]) is not int or row["binarySize"] <= 0):
             errors.append("invalid binarySize")
         artifact = row.get("artifact", "")
-        if not isinstance(artifact, str) or Path(artifact).name != artifact or not artifact or artifact in artifacts:
+        # OpenWrt APKs carry the architecture in their directory, not their
+        # filename, so the same name legitimately appears once per target.
+        # Uniqueness is therefore over (pkgtype, arch, name).
+        artifact_key = (str(row.get("pkgtype", "")), str(row.get("packageArch", "")), str(artifact))
+        if not isinstance(artifact, str) or Path(artifact).name != artifact or not artifact or artifact_key in artifacts:
             errors.append("invalid/duplicate artifact")
-        artifacts.add(str(artifact))
+        artifacts.add(artifact_key)
         if not str(artifact).endswith("." + str(row.get("pkgtype", ""))):
             errors.append("artifact format mismatch")
         if row.get("qualificationState") != "PASS" or row.get("binary") != "/usr/bin/rill-runtime":
@@ -415,13 +426,26 @@ def verify_zig_v5(data: dict, args: argparse.Namespace) -> list[str]:
                     from .inspect_runtime_package import inspect
                 except ImportError:
                     from inspect_runtime_package import inspect
-                path = Path(artifact_dir) / artifact
+                # Prefer the per-target directory that OpenWrt feeds use; a flat
+                # directory only works when every artifact name is unique.
+                path = Path(artifact_dir) / str(row.get("packageArch", "")) / artifact
+                if not path.is_file():
+                    path = Path(artifact_dir) / artifact
                 inspected = inspect(path, "rill-runtime", str(row.get("packageArch", "")), expected_version, getattr(args, "apk", "apk"))
                 for field in ("sha256", "binarySha256", "binarySize", "elfClass", "endianness", "elfMachine", "elfABI", "interpreter", "packageMetadata"):
                     if field in row and inspected.get(field) != row.get(field):
                         errors.append(f"actual artifact {field} differs from evidence")
             except Exception as error:  # corrupt archives raise several unrelated types
                 errors.append(f"actual artifact inspection failed: {error}")
+    if isinstance(engine, dict):
+        # Portable execution is a registry property, not a build preference.
+        # A matrix that includes a 32-bit target has to prove the pulley
+        # feature, otherwise it claims WASM capability the engine cannot
+        # deliver on that target.
+        portable = [row for row in rows if isinstance(row, dict) and
+                    registry.get(tuple(str(row.get(key, "")) for key in ZIG_IDENTITY), {}).get("elfClass") == "ELF32"]
+        if portable and "pulley" not in set(engine.get("features", [])):
+            errors.append("32-bit matrix target requires the pulley portable engine feature")
     if seen != set(declared):
         errors.append("target evidence differs from the declared matrix")
     attestation = data.get("attestation")

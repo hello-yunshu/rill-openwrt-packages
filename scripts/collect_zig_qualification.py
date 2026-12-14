@@ -37,9 +37,20 @@ def toolchain() -> dict:
     return json.loads((ROOT / "metadata/zig-toolchain.json").read_text())
 
 
-def shipped_binary(package: Path, pkgtype: str) -> bytes:
+def shipped_binary(package: Path, pkgtype: str, tool: str = "apk") -> bytes:
+    if pkgtype == "apk":
+        # An APK is a signed container, so the installed bytes are taken out
+        # with the SDK's own apk tool. Comparing a locally re-unpacked guess
+        # would prove nothing about what a device actually installs.
+        with tempfile.TemporaryDirectory(prefix="rill-zig-apk-") as directory:
+            subprocess.run([tool, "--allow-untrusted", "extract", "--destination", directory, str(package)],
+                           check=True, capture_output=True)
+            binary = Path(directory) / "usr/bin/rill-runtime"
+            if not binary.is_file():
+                raise ValueError("apk payload is missing usr/bin/rill-runtime")
+            return binary.read_bytes()
     if pkgtype != "ipk":
-        raise ValueError("rebuild comparison currently supports ipk payloads only")
+        raise ValueError("rebuild comparison supports ipk and apk payloads only")
     with tarfile.open(package, "r:gz") as outer:
         members = [item for item in outer.getmembers() if item.name.lstrip("./").startswith("data.tar")]
         if len(members) != 1:
@@ -84,9 +95,15 @@ def payload_sources(payload_dir: Path, entry: str) -> list[Path]:
     return sorted(seen)
 
 
-def engine_evidence(args) -> dict | None:
+def engine_evidence(args, target: dict) -> dict | None:
     if args.profile != "zig+wasmtime":
         return None
+    # The registry decides whether the portable interpreter is part of the
+    # qualified engine: a 32-bit target has no native Cranelift backend in the
+    # pinned Wasmtime release set, so shipping WASM there without pulley would
+    # advertise a capability the engine cannot execute.
+    if target.get("elfClass", "ELF64") == "ELF32" and not args.engine_pulley:
+        raise ValueError("32-bit registry target requires the pulley portable engine")
     version = args.engine_version or ""
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("zig+wasmtime requires --engine-version")
@@ -148,7 +165,7 @@ def collect(args) -> dict:
                              f"{package['version']}-r{package['release']}", args.apk)
     reproducibility = {"checked": False, "runs": 0, "byteIdentical": False}
     if not args.skip_rebuild:
-        shipped = hashlib.sha256(shipped_binary(args.package, args.pkgtype)).hexdigest()
+        shipped = hashlib.sha256(shipped_binary(args.package, args.pkgtype, args.apk)).hexdigest()
         with tempfile.TemporaryDirectory(prefix="rill-zig-rebuild-") as directory:
             digests = [build_payload(args, Path(directory) / f"rill-runtime-{index}") for index in (1, 2)]
         if digests[0] != digests[1] or digests[0] != shipped:
@@ -171,7 +188,7 @@ def collect(args) -> dict:
         "runtimeFeatures": ["bandit"] + (["wasm"] if args.profile == "zig+wasmtime" else []),
         "sourcePatches": [],
         "dependencies": {"thirdParty": [], "engine": "wasmtime-c-api" if args.profile == "zig+wasmtime" else None},
-        "wasmEngine": engine_evidence(args),
+        "wasmEngine": engine_evidence(args, target),
         "payloadSource": payload,
     }
     record = {"schemaVersion": 2, "buildProfile": args.profile, "channel": args.channel,

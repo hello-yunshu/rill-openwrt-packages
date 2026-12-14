@@ -1,9 +1,9 @@
 {
   "schemaVersion": 5,
   "buildProfile": "zig",
-  "packageCommit": "1bffaa3771148274b099ffa10119a484a92529d7",
-  "runId": 1,
-  "runAttempt": 1,
+  "packageCommit": "9aaccd95354f418f5af0030d245e5a5acb8d4727",
+  "runId": null,
+  "runAttempt": null,
   "package": {
     "name": "rill-runtime",
     "version": "1.5.6",
@@ -30,8 +30,29 @@
   },
   "matrix": {
     "registry": "metadata/openwrt-targets.json",
-    "scope": "poc",
+    "scope": "full",
     "targets": [
+      {
+        "openwrtVersion": "24.10.8",
+        "target": "mediatek",
+        "subtarget": "filogic",
+        "packageArch": "aarch64_cortex-a53",
+        "pkgtype": "ipk"
+      },
+      {
+        "openwrtVersion": "24.10.8",
+        "target": "bcm27xx",
+        "subtarget": "bcm2711",
+        "packageArch": "aarch64_cortex-a72",
+        "pkgtype": "ipk"
+      },
+      {
+        "openwrtVersion": "24.10.8",
+        "target": "bcm27xx",
+        "subtarget": "bcm2712",
+        "packageArch": "aarch64_cortex-a76",
+        "pkgtype": "ipk"
+      },
       {
         "openwrtVersion": "24.10.8",
         "target": "armsr",
@@ -41,10 +62,59 @@
       },
       {
         "openwrtVersion": "24.10.8",
+        "target": "ipq40xx",
+        "subtarget": "generic",
+        "packageArch": "arm_cortex-a7_neon-vfpv4",
+        "pkgtype": "ipk"
+      },
+      {
+        "openwrtVersion": "24.10.8",
         "target": "x86",
         "subtarget": "64",
         "packageArch": "x86_64",
         "pkgtype": "ipk"
+      },
+      {
+        "openwrtVersion": "25.12.6",
+        "target": "mediatek",
+        "subtarget": "filogic",
+        "packageArch": "aarch64_cortex-a53",
+        "pkgtype": "apk"
+      },
+      {
+        "openwrtVersion": "25.12.6",
+        "target": "bcm27xx",
+        "subtarget": "bcm2711",
+        "packageArch": "aarch64_cortex-a72",
+        "pkgtype": "apk"
+      },
+      {
+        "openwrtVersion": "25.12.6",
+        "target": "bcm27xx",
+        "subtarget": "bcm2712",
+        "packageArch": "aarch64_cortex-a76",
+        "pkgtype": "apk"
+      },
+      {
+        "openwrtVersion": "25.12.6",
+        "target": "armsr",
+        "subtarget": "armv8",
+        "packageArch": "aarch64_generic",
+        "pkgtype": "apk"
+      },
+      {
+        "openwrtVersion": "25.12.6",
+        "target": "ipq40xx",
+        "subtarget": "generic",
+        "packageArch": "arm_cortex-a7_neon-vfpv4",
+        "pkgtype": "apk"
+      },
+      {
+        "openwrtVersion": "25.12.6",
+        "target": "x86",
+        "subtarget": "64",
+        "packageArch": "x86_64",
+        "pkgtype": "apk"
       }
     ]
   },
@@ -75,12 +145,129 @@
   "targets": [
     {
       "openwrtVersion": "24.10.8",
+      "target": "mediatek",
+      "subtarget": "filogic",
+      "packageArch": "aarch64_cortex-a53",
+      "pkgtype": "ipk",
+      "artifact": "rill-runtime_1.5.6-r11_aarch64_cortex-a53.ipk",
+      "sha256": "9a32dd43fb85bdc8117ead8b7ac62382c754fb1042bff9dcc100647ba0e5e8fa",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+      "binarySize": 183808,
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "aarch64_cortex-a53",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "AArch64",
+      "qualificationState": "PASS",
+      "zigTarget": "aarch64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "b63a9cc05f3891a675784eab76cecfcf8d69622f54dc1cbe2052efc1de8d717a",
+        "archiveSha256": "d9fd074f281823a3023e8f6a73aaac598018c898ec9ac4d1c507b596930d7482",
+        "openwrtVersion": "24.10.8"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "shippedBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "24.10.8",
+      "target": "bcm27xx",
+      "subtarget": "bcm2711",
+      "packageArch": "aarch64_cortex-a72",
+      "pkgtype": "ipk",
+      "artifact": "rill-runtime_1.5.6-r11_aarch64_cortex-a72.ipk",
+      "sha256": "fa80c20a33be5fa04c892a9fc55e0932bfba0626c1404b9efeeb27481c7d7ac9",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+      "binarySize": 183808,
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "aarch64_cortex-a72",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "AArch64",
+      "qualificationState": "PASS",
+      "zigTarget": "aarch64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "a3f3784e89ae04086420509bae30674a1c485ec522ba27d3765fb98873353db9",
+        "archiveSha256": "d97df62039b38cfea152de7c4c8981178dd3d078187f0cb00f95c0e86fb07ea0",
+        "openwrtVersion": "24.10.8"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "shippedBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "24.10.8",
+      "target": "bcm27xx",
+      "subtarget": "bcm2712",
+      "packageArch": "aarch64_cortex-a76",
+      "pkgtype": "ipk",
+      "artifact": "rill-runtime_1.5.6-r11_aarch64_cortex-a76.ipk",
+      "sha256": "4d37428859f9fe58af769741bc8f280f3aa772633e4cc2e52f859a5a2a39e2c9",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+      "binarySize": 183808,
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "aarch64_cortex-a76",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "AArch64",
+      "qualificationState": "PASS",
+      "zigTarget": "aarch64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "ffa2fa9316cb8070a66120b6e175c05836b7186323764d13ddaedc54278b85ed",
+        "archiveSha256": "7b5fd1f72047c09986c1c24191971bb7caebf276406c7ea6281d62a1931593c1",
+        "openwrtVersion": "24.10.8"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "shippedBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "24.10.8",
       "target": "armsr",
       "subtarget": "armv8",
       "packageArch": "aarch64_generic",
       "pkgtype": "ipk",
       "artifact": "rill-runtime_1.5.6-r11_aarch64_generic.ipk",
-      "sha256": "4b571a5f4aa9b63c25e81635a2ebf49b83abfe4f51d85378d561b090e60fce26",
+      "sha256": "195a7ecf779f264e9581a55397ac27fb196990a2b5a2e73e9730322403911cd6",
       "binary": "/usr/bin/rill-runtime",
       "binarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
       "binarySize": 183808,
@@ -100,7 +287,7 @@
       "qualificationState": "PASS",
       "zigTarget": "aarch64-linux-musl",
       "sdk": {
-        "configurationLogSha256": "f74a3578603f573aa73d15e843a05a803c609f2af295ec6540988e689a0cf86b",
+        "configurationLogSha256": "320f17c35d25235f6d07cc5421548c045445ac4d2497d8b6a5b8f1481304352a",
         "archiveSha256": "5f430f5b30c9ea6dc472710356c139abf916b7ebd5de14e108e9cc204f40a2a4",
         "openwrtVersion": "24.10.8"
       },
@@ -114,12 +301,52 @@
     },
     {
       "openwrtVersion": "24.10.8",
+      "target": "ipq40xx",
+      "subtarget": "generic",
+      "packageArch": "arm_cortex-a7_neon-vfpv4",
+      "pkgtype": "ipk",
+      "artifact": "rill-runtime_1.5.6-r11_arm_cortex-a7_neon-vfpv4.ipk",
+      "sha256": "758756ab9b1234aafd86f850e407bc2d3e92c1e2e9b5c3f79dbcea3e9de433bc",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "9058f287f7cbf6cd2d54a7e6591f292a89f7fbe731ba43acbc36ab7452aee43d",
+      "binarySize": 215028,
+      "interpreter": "/lib/ld-musl-armhf.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "arm_cortex-a7_neon-vfpv4",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [],
+      "elfClass": "ELF32",
+      "endianness": "little",
+      "elfMachine": "ARM",
+      "elfABI": "EABI5 hard-float",
+      "qualificationState": "PASS",
+      "zigTarget": "arm-linux-musleabihf",
+      "sdk": {
+        "configurationLogSha256": "7ff98e8859cfb9df51f49681c1b957007c5f83a4b7a6bd84cc30dfc45f40e215",
+        "archiveSha256": "b1b6a4a0d18305431c005af5b3750bedcdc4f5578eb757c53a4ce5956337f9f2",
+        "openwrtVersion": "24.10.8"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "9058f287f7cbf6cd2d54a7e6591f292a89f7fbe731ba43acbc36ab7452aee43d",
+        "shippedBinarySha256": "9058f287f7cbf6cd2d54a7e6591f292a89f7fbe731ba43acbc36ab7452aee43d",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "24.10.8",
       "target": "x86",
       "subtarget": "64",
       "packageArch": "x86_64",
       "pkgtype": "ipk",
       "artifact": "rill-runtime_1.5.6-r11_x86_64.ipk",
-      "sha256": "ec2030b2d259e7d0bfbdf08324b3eacadb4ec3b3eb16ef392b612e95389b369e",
+      "sha256": "e435f74cd2d17e10b46ece93a548537bcee670e7fe8a471dbb2dea8f81f41ebb",
       "binary": "/usr/bin/rill-runtime",
       "binarySha256": "9cae7a89b6cc57d30e6d3bda6b7648eb02bfde5286d1440340616e3cc252447c",
       "binarySize": 193344,
@@ -141,7 +368,264 @@
       "sdk": {
         "configurationLogSha256": "ceb3f0ea6661f1b47df22c8fe9261ceda064598036dacdff2608f1b0c28d35b9",
         "archiveSha256": "ac4a0405d2eea821b06f93c14ba13ffa90ad0457648903df7dde02570027ab21",
-        "openwrtVersion": "24.10.8"
+        "openwrtVersion": "24.10.8",
+        "feeds": {
+          "base": {
+            "source": "https://git.openwrt.org/openwrt/openwrt.git;v24.10.8",
+            "commit": "0b795ce79e23b553aa184080c390f9ce92a2b6d4"
+          },
+          "packages": {
+            "source": "https://git.openwrt.org/feed/packages.git^23abaa6f3b0fdfd76b570031107e5718476ff0c8",
+            "commit": "23abaa6f3b0fdfd76b570031107e5718476ff0c8"
+          }
+        }
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "9cae7a89b6cc57d30e6d3bda6b7648eb02bfde5286d1440340616e3cc252447c",
+        "shippedBinarySha256": "9cae7a89b6cc57d30e6d3bda6b7648eb02bfde5286d1440340616e3cc252447c",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "25.12.6",
+      "target": "mediatek",
+      "subtarget": "filogic",
+      "packageArch": "aarch64_cortex-a53",
+      "pkgtype": "apk",
+      "artifact": "rill-runtime-1.5.6-r11.apk",
+      "sha256": "4eac0f3e93c11e41af941804be313f3f8d8ff31bea442e9e814f937baebe9fa5",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+      "binarySize": 183808,
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "aarch64_cortex-a53",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [
+        "lib/apk/packages/rill-runtime.list"
+      ],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "AArch64",
+      "qualificationState": "PASS",
+      "zigTarget": "aarch64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "e0eeb9b4352620d029904784af265ad3bc5e214538f7cb4177769d4e5df9150b",
+        "archiveSha256": "1c04ac47bdfc361d6aab299eb520d570e368013dedcb8d29cf39dc7168ae642e",
+        "openwrtVersion": "25.12.6"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "shippedBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "25.12.6",
+      "target": "bcm27xx",
+      "subtarget": "bcm2711",
+      "packageArch": "aarch64_cortex-a72",
+      "pkgtype": "apk",
+      "artifact": "rill-runtime-1.5.6-r11.apk",
+      "sha256": "3bebfec88d0d63cf5367397de193c642e2a77f98edeab127f1204c0034d31fe4",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+      "binarySize": 183808,
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "aarch64_cortex-a72",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [
+        "lib/apk/packages/rill-runtime.list"
+      ],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "AArch64",
+      "qualificationState": "PASS",
+      "zigTarget": "aarch64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "8d25dcf66e7f01c9b02ae563c1a06d0e86156156e992596e0a8a84b145586df8",
+        "archiveSha256": "d5faf36e92bc7311f138607606e8dd9fc4a6bda3fcf5277b0a5647515758df8e",
+        "openwrtVersion": "25.12.6"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "shippedBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "25.12.6",
+      "target": "bcm27xx",
+      "subtarget": "bcm2712",
+      "packageArch": "aarch64_cortex-a76",
+      "pkgtype": "apk",
+      "artifact": "rill-runtime-1.5.6-r11.apk",
+      "sha256": "73af60c6f34bb5a6ba45b42346b37964bc8ce9a9704d298a70fe58d71d62b970",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+      "binarySize": 183808,
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "aarch64_cortex-a76",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [
+        "lib/apk/packages/rill-runtime.list"
+      ],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "AArch64",
+      "qualificationState": "PASS",
+      "zigTarget": "aarch64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "ebf887db7711984fb83ff5db40d349088115e83df4d8fa35d6be18ad179a1f9c",
+        "archiveSha256": "9edc70b7bd3714ec31512af91c0152be40f029e7ea3ef626eef26d42433bd1ce",
+        "openwrtVersion": "25.12.6"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "shippedBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "25.12.6",
+      "target": "armsr",
+      "subtarget": "armv8",
+      "packageArch": "aarch64_generic",
+      "pkgtype": "apk",
+      "artifact": "rill-runtime-1.5.6-r11.apk",
+      "sha256": "ddeef728ff32e791f9cf24de48008a99fed1840286e196d94028b127c5523ce6",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+      "binarySize": 183808,
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "aarch64_generic",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [
+        "lib/apk/packages/rill-runtime.list"
+      ],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "AArch64",
+      "qualificationState": "PASS",
+      "zigTarget": "aarch64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "7e88ae06f5b428161627db56558bba242196add9a0d5195e2ce89c18ff7e6e61",
+        "archiveSha256": "cbf3343bc3d6dc6180fc84077b966c13596a79904adaadbfe68409d563b0b596",
+        "openwrtVersion": "25.12.6"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "shippedBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "25.12.6",
+      "target": "ipq40xx",
+      "subtarget": "generic",
+      "packageArch": "arm_cortex-a7_neon-vfpv4",
+      "pkgtype": "apk",
+      "artifact": "rill-runtime-1.5.6-r11.apk",
+      "sha256": "fc17b310f94d57b51c85998eace275358d3b88764f1c594263cbb265c396a5b6",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "9058f287f7cbf6cd2d54a7e6591f292a89f7fbe731ba43acbc36ab7452aee43d",
+      "binarySize": 215028,
+      "interpreter": "/lib/ld-musl-armhf.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "arm_cortex-a7_neon-vfpv4",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [
+        "lib/apk/packages/rill-runtime.list"
+      ],
+      "elfClass": "ELF32",
+      "endianness": "little",
+      "elfMachine": "ARM",
+      "elfABI": "EABI5 hard-float",
+      "qualificationState": "PASS",
+      "zigTarget": "arm-linux-musleabihf",
+      "sdk": {
+        "configurationLogSha256": "447f7b3cd48eb6a9d956d647db675f4ae5f5aeb9991e9ba22e55295167f8249c",
+        "archiveSha256": "72b2a064190a46b8026e192e29b8ff357dc040850eb3309573124509acbb8a05",
+        "openwrtVersion": "25.12.6"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "9058f287f7cbf6cd2d54a7e6591f292a89f7fbe731ba43acbc36ab7452aee43d",
+        "shippedBinarySha256": "9058f287f7cbf6cd2d54a7e6591f292a89f7fbe731ba43acbc36ab7452aee43d",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "25.12.6",
+      "target": "x86",
+      "subtarget": "64",
+      "packageArch": "x86_64",
+      "pkgtype": "apk",
+      "artifact": "rill-runtime-1.5.6-r11.apk",
+      "sha256": "8a1cc40efe84839751cd0f2263296f8c45b63af7c48579bb77b2ac10a0e76ee6",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "9cae7a89b6cc57d30e6d3bda6b7648eb02bfde5286d1440340616e3cc252447c",
+      "binarySize": 193344,
+      "interpreter": "/lib/ld-musl-x86_64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "x86_64",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [
+        "lib/apk/packages/rill-runtime.list"
+      ],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "Advanced Micro Devices X86-64",
+      "qualificationState": "PASS",
+      "zigTarget": "x86_64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "737ad7e10e535de30fda64407041a5c374596e27ce44bfac31e1f1ce4be43d21",
+        "archiveSha256": "1864152619092e781fa36a401960c8e9ae42d6a364c44ee5f0b197ca5f3c0fcc",
+        "openwrtVersion": "25.12.6"
       },
       "reproducibility": {
         "checked": true,
@@ -154,6 +638,7 @@
   ],
   "qualificationState": "profile-poc",
   "releaseEligible": false,
+  "localRunId": "1",
   "attestation": {
     "algorithm": "ed25519",
     "tool": "openssl",
@@ -161,6 +646,6 @@
     "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAiM/Jtz5GOZ/fA2h1r+WgWHt4UJXlfKJHjEdrNYSrxQY=\n-----END PUBLIC KEY-----\n",
     "publicKeySha256": "0146cb953df91a64ee007b524577a2006fcaa0744f92cc25db5d1eec9c0c3d6c",
     "keySource": "local-test",
-    "signature": "ra2eOxFq/TL+9tFzVSx6WpHRY/lVqQ1B4VQfGv3v4VQ/jyIQw0Q/67cEipxi8m6mSqpO3BHwpWiZMWyodxDbDQ=="
+    "signature": "6PAzFnvdmKublSiaUt6cmesEi6G4hFMisjpXTicieiz+PMcOCkV6XUfMX3ZLrNd4BidjR4iULOhY56+HKktzAQ=="
   }
 }

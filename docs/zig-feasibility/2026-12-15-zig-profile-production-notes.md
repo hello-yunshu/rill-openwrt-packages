@@ -3,6 +3,7 @@
 > 范围：只落地"资格层 Zig profile + 证据签名"，不做整仓重写，`rill-runtime-manager` 留作后续。
 > 分支 `trae/zig-feasibility`，未 push、未打 Tag、未改 `main`。
 > 工具链固定 **Zig 0.17.1**（2026-11-02 发布）。POC 产物是探针 payload，因此证据一律 `releaseEligible=false`。
+> **后续进展见 [`2026-12-15-zig-coverage-and-merge-readiness.md`](2026-12-15-zig-coverage-and-merge-readiness.md)**：§4 中第 2、3、4、5 项的当前状态已在那里更新（12/12 覆盖、APK 重建比对已实现、cargo-build 已实测、pulley 已绑定）。
 
 ## 1. 实现范围
 

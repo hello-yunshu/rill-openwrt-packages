@@ -21,7 +21,7 @@
   "targets": {
     "x86_64-unknown-linux-musl": "x86_64-linux-musl",
     "aarch64-unknown-linux-musl": "aarch64-linux-musl",
-    "armv7-unknown-linux-musleabihf": "armv7-linux-musleabihf"
+    "armv7-unknown-linux-musleabihf": "arm-linux-musleabihf"
   },
   "optimize": [
     "ReleaseSmall",

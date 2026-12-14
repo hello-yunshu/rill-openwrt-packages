@@ -46,7 +46,9 @@ PKG_NAME:=rill-runtime
 PKG_VERSION:=1.5.6
 PKG_RELEASE:=11
 PKG_LICENSE:=MIT
+PKG_MAINTAINER:=Rill OpenWrt Packages maintainers
 PKG_BUILD_DIR:=\$(BUILD_DIR)/rill-runtime-zig
+RILL_RUNTIME_LEGACY_PACKAGE:=rill-runtime-preview
 
 include \$(INCLUDE_DIR)/package.mk
 
@@ -59,7 +61,12 @@ define Package/rill-runtime
   CATEGORY:=Utilities
   TITLE:=Rill Runtime (Zig profile)
   DEPENDS:=+libc
-  CONFLICTS:=rill-runtime-preview
+  CONFLICTS:=\$(RILL_RUNTIME_LEGACY_PACKAGE)
+  # The apk packer ignores CONTROL Conflicts, so the canonical recipe states
+  # the same ownership boundary as an apk dependency. Keeping both keeps the
+  # package identity identical to the Rust recipe on either package format.
+  EXTRA_DEPENDS:=\$(if \$(CONFIG_USE_APK),!\$(RILL_RUNTIME_LEGACY_PACKAGE) (>=0))
+  PROVIDES:=rill-runtime
 endef
 
 define Build/Prepare
@@ -105,4 +112,5 @@ fi
 grep -q '^CONFIG_PACKAGE_rill-runtime=y' .config 2>/dev/null || echo 'CONFIG_PACKAGE_rill-runtime=y' >> .config
 make defconfig > "$sdk/../zig-defconfig.log" 2>&1
 make package/rill-runtime/compile >/dev/null
-find bin/packages -type f -name "rill-runtime_*" ! -name "rill-runtime-manager*" -print -quit
+find "$sdk/bin/packages" -type f \( -name "rill-runtime_*" -o -name "rill-runtime-[0-9]*.apk" \) \
+  ! -name "rill-runtime-manager*" -print -quit

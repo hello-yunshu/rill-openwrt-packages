@@ -57,7 +57,7 @@ class ZigAssemblyTests(unittest.TestCase):
         for archive in meta["toolchain"]["archives"].values():
             self.assertRegex(archive["sha256"], r"^[a-f0-9]{64}$")
         self.assertEqual(meta["targets"]["x86_64-unknown-linux-musl"], "x86_64-linux-musl")
-        self.assertEqual(meta["targets"]["armv7-unknown-linux-musleabihf"], "armv7-linux-musleabihf")
+        self.assertEqual(meta["targets"]["armv7-unknown-linux-musleabihf"], "arm-linux-musleabihf")
 
     def test_registry_identities_are_stable(self):
         self.assertEqual(len(registry_identities()), 12)
