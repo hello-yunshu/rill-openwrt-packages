@@ -1,0 +1,20 @@
+{
+  "artifact": "rill-runtime_1.5.6-r0_x86_64.ipk",
+  "sha256": "14758478031a6476979eb318d7d0dd85c6a68033f29cba521f961470bf57acb7",
+  "binary": "/usr/bin/rill-runtime",
+  "binarySha256": "9cae7a89b6cc57d30e6d3bda6b7648eb02bfde5286d1440340616e3cc252447c",
+  "binarySize": 193344,
+  "interpreter": "/lib/ld-musl-x86_64.so.1",
+  "packageMetadata": {
+    "name": "rill-runtime",
+    "version": "1.5.6-r0",
+    "architecture": "x86_64",
+    "conflicts": [
+      "rill-runtime-preview"
+    ]
+  },
+  "packageMetadataFiles": [],
+  "elfClass": "ELF64",
+  "endianness": "little",
+  "elfMachine": "Advanced Micro Devices X86-64"
+}

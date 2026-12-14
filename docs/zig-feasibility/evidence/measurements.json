@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-14",
+  "scope": "Zig feasibility for rill-openwrt-packages (exploration, no release)",
+  "host": {
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "arch": "x86_64",
+    "cpuCount": 5,
+    "notes": "no root package manager access (apt mirror unreachable); make/gawk/qemu fetched as extracted .deb binaries"
+  },
+  "toolchains": {
+    "zig": {
+      "version": "0.17.1",
+      "source": "PyPI ziglang-0.17.1 wheel (manylinux/musllinux x86_64)",
+      "wheelSha256": "ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54",
+      "note": "@cImport removed in 0.17; C bindings generated with `zig translate-c`"
+    },
+    "openwrtSdk": [
+      {
+        "file": "openwrt-sdk-24.10.8-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst",
+        "sha256": "ac4a0405d2eea821b06f93c14ba13ffa90ad0457648903df7dde02570027ab21",
+        "verified": true,
+        "toolchain": "staging_dir/toolchain-x86_64_gcc-13.3.0_musl",
+        "target": "x86/64 (x86_64, musl)"
+      },
+      {
+        "file": "openwrt-sdk-24.10.8-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst",
+        "sha256": "5f430f5b30c9ea6dc472710356c139abf916b7ebd5de14e108e9cc204f40a2a4",
+        "verified": true,
+        "toolchain": "staging_dir/toolchain-aarch64_generic_gcc-13.3.0_musl",
+        "target": "armsr/armv8 (aarch64_generic, musl)"
+      }
+    ],
+    "qemu": "qemu-user 10.0.13 (Debian trixie, extracted .deb, aarch64 static build)",
+    "wasmtimeCapi": [
+      {
+        "asset": "wasmtime-v49.0.6-x86_64-musl-c-api.tar.xz",
+        "lib": "lib/libwasmtime.a",
+        "staticLibBytes": 69934498
+      },
+      {
+        "asset": "wasmtime-v49.0.6-aarch64-musl-c-api.tar.xz",
+        "lib": "lib/libwasmtime.a",
+        "staticLibBytes": 64903448
+      }
+    ]
+  },
+  "baseline": {
+    "release": "v1.5.6-r11",
+    "rustToolchain": "1.96.0",
+    "resolvedWasmtime": "wasmtime v49.0.3",
+    "x86_64": {
+      "binary": "/usr/bin/rill-runtime",
+      "binaryBytes": 7748267,
+      "binarySha256": "e7a7b55ded49551df27992b23a3e7423134ca5d7f861ab70a82ae1527edbaca8",
+      "ipkBytes": 3276910,
+      "interpreter": "/lib/ld-musl-x86_64.so.1",
+      "elfType": "DYN (PIE)",
+      "needed": ["libgcc_s.so.1", "libc.so"]
+    },
+    "aarch64_generic": {
+      "binaryBytes": 5835379,
+      "binarySha256": "e13ba7e6a6fadb908b3c46c7a98d2506851302490219b093e764c8aa96ea7950",
+      "ipkBytes": 2925235,
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "elfType": "DYN (PIE)"
+    }
+  },
+  "zigArtifacts": [
+    {
+      "name": "runtime_probe (no wasm), static musl",
+      "target": "x86_64-unknown-linux-musl",
+      "bytes": 191024,
+      "sha256": "390f8ed7d0c764a1ecac93ee29ba76f1feb14b0e2c4b9740686bc2cd51c33fdc",
+      "interpreter": null,
+      "ran": true
+    },
+    {
+      "name": "runtime_probe (no wasm), dynamic musl via SDK sysroot",
+      "target": "x86_64-unknown-linux-musl",
+      "bytes": 193344,
+      "sha256": "9cae7a89b6cc57d30e6d3bda6b7648eb02bfde5286d1440340616e3cc252447c",
+      "interpreter": "/lib/ld-musl-x86_64.so.1",
+      "needed": ["libc.so"],
+      "elfType": "EXEC",
+      "ran": true
+    },
+    {
+      "name": "runtime_probe (no wasm), dynamic musl via SDK sysroot",
+      "target": "aarch64-unknown-linux-musl",
+      "bytes": 183808,
+      "sha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "elfMachine": "AArch64",
+      "ran": true,
+      "ranVia": "qemu-aarch64 -L <SDK toolchain sysroot>"
+    },
+    {
+      "name": "wasmtime_probe (component model), static libwasmtime.a",
+      "target": "x86_64-unknown-linux-musl",
+      "bytes": 15867056,
+      "sha256": "ff54aa2966dd772c16da1593e3f6fa3039ecf673c79341bd6b3cf0ec442107d5",
+      "interpreter": "/lib/ld-musl-x86_64.so.1",
+      "needed": ["libc.so"],
+      "ran": true,
+      "result": "{\"component\":true,\"zig_wasmtime\":\"ok\"}"
+    },
+    {
+      "name": "wasmtime_probe (component model), static libwasmtime.a",
+      "target": "aarch64-unknown-linux-musl",
+      "bytes": 12385248,
+      "sha256": "68e3117caa9ea7aedc25a4da45656590ee7891d27e9b957a9572212f988d6bc2",
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "needed": ["libc.so"],
+      "ran": true,
+      "ranVia": "qemu-aarch64 -L <SDK toolchain sysroot>",
+      "result": "{\"component\":true,\"zig_wasmtime\":\"ok\"}"
+    }
+  ],
+  "sdkBuiltPackage": {
+    "recipe": "docs/zig-feasibility/probe/sdk-package.Makefile (scratch SDK package, not the canonical recipe)",
+    "sdk": "24.10.8 x86/64",
+    "sdkMake": "GNU Make 4.4.1 (extracted Debian .deb; SDK tarball does not ship make)",
+    "hostCc": "zig cc used to build scripts/config/conf (flags -O2 -DNDEBUG -fno-sanitize=undefined)",
+    "output": "bin/packages/x86_64/base/rill-runtime_1.5.6-r0_x86_64.ipk",
+    "ipkBytes": 86326,
+    "ipkSha256": "14758478031a6476979eb318d7d0dd85c6a68033f29cba521f961470bf57acb7",
+    "inspector": "scripts/inspect_runtime_package.py -- PASS (see evidence/zig-ipk-inspect.json)"
+  },
+  "startupMs": {
+    "method": "40-60 subprocess runs, wall clock via perf_counter, musl loader from SDK sysroot",
+    "rust --version": {"min": 4.2, "median": 4.7},
+    "rust diagnostics": {"min": 4.6, "median": 5.2},
+    "zig probe --version": {"min": 1.1, "median": 1.3},
+    "zig probe sha256(file)": {"min": 2.2, "median": 2.4},
+    "zig+wasmtime component compile": {"min": 5.0, "median": 6.0},
+    "caveat": "not an apples-to-apples benchmark: rust diagnostics does not instantiate the engine; zig+wasmtime compiles an empty component"
+  },
+  "sizes": {
+    "rustBinaryX86": 7748267,
+    "zigNoWasmX86": 193344,
+    "zigWasmtimeX86": 15867056,
+    "ratioWasmtimeVsRustX86": 2.05,
+    "rustBinaryArm": 5835379,
+    "zigWasmtimeArm": 12385248,
+    "ratioWasmtimeVsRustArm": 2.12
+  }
+}
