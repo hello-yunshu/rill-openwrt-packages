@@ -1,0 +1,25 @@
+# 2026-12-14T15:57:40Z Zig profile verifier evidence
+
+## 1. Rust release qualification (unchanged verifier path)
+PASS
+rc=0
+
+## 2. Pre-patch verifier on Zig schema 5 evidence
+ERROR: unsupported schemaVersion=5
+rc=1
+
+## 3. Patched verifier, Zig profile POC, real IPK bytes
+PASS Zig profile evidence; not a Rust-profile promotion
+rc=0
+
+## 4. Patched verifier, Zig+Wasmtime profile POC, real IPK bytes
+PASS Zig profile evidence; not a Rust-profile promotion
+rc=0
+
+## 5. Consumer default (no flag) must reject POC evidence
+ERROR: non-release Zig evidence requires --allow-profile-poc
+rc=1
+
+## 6. Naive v4 evidence with Zig version strings was accepted before this change
+PASS
+rc=0

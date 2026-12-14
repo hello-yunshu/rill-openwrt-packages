@@ -1,0 +1,26 @@
+## cargo-engine-no-rust
+ERROR: Cargo-built engine requires its Rust toolchain identity
+ERROR: Cargo-built engine requires its dependency lock digest
+ERROR: Cargo-built engine requires its advisory database identity
+ERROR: Cargo-built engine dependency audit is unresolved or ignored
+
+## engine-missing
+ERROR: wasm engine provenance missing for a WASM-capable profile
+
+## payload-source-mismatch
+ERROR: payloadSource differs from docs/zig-feasibility/probe/runtime_probe.zig
+
+## release-eligible-poc
+ERROR: release evidence requires runId
+ERROR: release evidence requires runAttempt
+ERROR: package.recipe is not canonical
+ERROR: poc matrix cannot be release eligible
+
+## wrong-triple
+ERROR: Zig target triple mismatch
+
+## tampered-artifact-bytes
+ERROR: actual artifact inspection failed: file could not be opened successfully:
+- method gz: ReadError('bad checksum')
+- method bz2: ReadError('not a bzip2 file')
+- method xz: ReadError('not an lzma file')
