@@ -2,18 +2,18 @@
   "schemaVersion": 1,
   "upstream": {
     "repository": "https://github.com/hello-yunshu/rill-ml",
-    "tag": "stable-main-50175cd",
+    "tag": "stable-main-838dc76",
     "version": "1.5.6",
-    "commit": "50175cd54fce3a8b1cac77ec851dc468719181e8",
+    "commit": "838dc76ef2eebe9707bf1bf46a4067f1fc115497",
     "sourceType": "immutable-git-commit",
-    "releaseUrl": "https://github.com/hello-yunshu/rill-ml/commit/50175cd54fce3a8b1cac77ec851dc468719181e8",
-    "archiveUrl": "https://github.com/hello-yunshu/rill-ml/archive/50175cd54fce3a8b1cac77ec851dc468719181e8.tar.gz",
+    "releaseUrl": "https://github.com/hello-yunshu/rill-ml/commit/838dc76ef2eebe9707bf1bf46a4067f1fc115497",
+    "archiveUrl": "https://github.com/hello-yunshu/rill-ml/archive/838dc76ef2eebe9707bf1bf46a4067f1fc115497.tar.gz",
     "sourcePatches": []
   },
   "package": {
     "name": "rill-runtime",
     "version": "1.5.6",
-    "release": 11,
+    "release": 12,
     "canonicalRecipe": "package/rill-runtime/Makefile",
     "binary": "/usr/bin/rill-runtime"
   }
