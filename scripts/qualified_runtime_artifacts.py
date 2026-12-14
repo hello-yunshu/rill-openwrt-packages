@@ -68,7 +68,7 @@ def fetch_manifest(run_id,attempt,package_commit,package_dir):
     identifier=find_artifact(rows,f'qualification-evidence-{run_id}-{attempt}')
     raw=member(artifact_bytes(identifier),'qualification.json')
     data=json.loads(raw)
-    if data.get('schemaVersion')!=4 or data.get('runId')!=run_id or data.get('runAttempt')!=attempt:
+    if data.get('schemaVersion') not in (4,5) or data.get('runId')!=run_id or data.get('runAttempt')!=attempt:
         raise ValueError('qualification manifest identity mismatch')
     verifier=package_dir/'scripts/verify_qualification.py'
     with tempfile.TemporaryDirectory(prefix='rill-manifest-') as directory:

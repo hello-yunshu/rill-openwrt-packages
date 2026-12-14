@@ -7,23 +7,41 @@ sandbox is kept.
 import argparse
 import copy
 import hashlib
+import tempfile
 import unittest
 from pathlib import Path
 
 from scripts.openwrt_targets import entries
+from scripts.qualification_attestation import LOCAL_KEY_SOURCE, generate_key, sign
 from scripts.verify_qualification import verify, zig_target
 
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = "docs/zig-feasibility/probe/runtime_probe.zig"
 
 ZIG_VERSION = "0.17.1"
+KEYS = {}
+
+
+def signing_keys():
+    if not KEYS:
+        directory = tempfile.mkdtemp(prefix="rill-test-keys-")
+        KEYS.update(generate_key(Path(directory), "openssl"))
+    return KEYS
+
+
+def attested(data):
+    data = copy.deepcopy(data)
+    keys = signing_keys()
+    data["attestation"] = sign(data, keys["private"], keys["public"], "openssl", LOCAL_KEY_SOURCE)
+    return data
 
 
 def arguments(**overrides):
     values = dict(package_commit=None, version=None, release=None,
                   upstream_repository=None, upstream_tag=None, upstream_commit=None,
                   openwrt_version=None, package_arch=None, pkgtype=None,
-                  channel="stable", allow_profile_poc=True, artifacts_dir=None, apk="apk")
+                  channel="stable", allow_profile_poc=True, artifacts_dir=None, apk="apk",
+                  allow_local_key=True)
     values.update(overrides)
     return argparse.Namespace(**values)
 
@@ -92,10 +110,10 @@ def zig_evidence(profile="zig", runtime_features=("bandit",)):
 
 class ZigProfileTests(unittest.TestCase):
     def assertPasses(self, data, **kwargs):
-        self.assertEqual(verify(data, arguments(**kwargs)), [])
+        self.assertEqual(verify(attested(data), arguments(**kwargs)), [])
 
     def assertFails(self, data, fragment, **kwargs):
-        errors = verify(data, arguments(**kwargs))
+        errors = verify(attested(data), arguments(**kwargs))
         self.assertTrue(any(fragment in error for error in errors), errors)
 
     def test_zig_profile_poc_passes_with_explicit_flag(self):
@@ -183,6 +201,32 @@ class ZigProfileTests(unittest.TestCase):
         self.assertEqual(zig_target("armv7-unknown-linux-musleabihf"), "armv7-linux-musleabihf")
         with self.assertRaises(ValueError):
             zig_target("x86_64-linux-musl")
+
+
+class ZigAttestationTests(unittest.TestCase):
+    def assertFails(self, data, fragment, **kwargs):
+        errors = verify(data, arguments(**kwargs))
+        self.assertTrue(any(fragment in error for error in errors), errors)
+
+    def test_missing_attestation_is_rejected(self):
+        self.assertFails(zig_evidence(), "must carry an attestation block")
+
+    def test_rewritten_profile_or_payload_breaks_the_signature(self):
+        for mutate in (lambda data: data["build"].__setitem__("profile", "zig+wasmtime"),
+                       lambda data: data["targets"][0].__setitem__("binarySha256", "0" * 64),
+                       lambda data: data["build"].__setitem__("wasmEngine", {"engine": "wasmtime v49.0.6"})):
+            data = attested(zig_evidence())
+            mutate(data)
+            self.assertFails(data, "attestation signature does not cover the current evidence")
+
+    def test_local_key_needs_explicit_opt_in(self):
+        self.assertFails(attested(zig_evidence()), "local test signing key", allow_local_key=False)
+
+    def test_unsigned_handwritten_evidence_cannot_pass(self):
+        data = zig_evidence()
+        data["attestation"] = {"algorithm": "ed25519", "canonicalization": "json-sorted-compact-utf8-excluding-attestation",
+                               "publicKey": "x", "publicKeySha256": "0" * 64, "signature": "AA==", "keySource": "external"}
+        self.assertFails(data, "attestation signature does not cover")
 
 
 class RustProfileCoexistenceTests(unittest.TestCase):

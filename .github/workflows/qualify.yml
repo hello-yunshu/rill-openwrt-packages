@@ -10,6 +10,11 @@ on:
       - '.github/workflows/qualify.yml'
   pull_request:
   workflow_dispatch:
+    inputs:
+      zig_profile:
+        description: Run the opt-in Zig profile qualification job
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,6 +40,7 @@ jobs:
           set -euo pipefail
           python3 -m unittest tests.test_target_registry
           python3 -m unittest tests.test_runtime_manager_package
+          python3 -m unittest tests.test_zig_qualification_profile
           echo "matrix=$(python3 scripts/openwrt_targets.py --matrix)" >> "$GITHUB_OUTPUT"
 
   upstream-version-sync:
@@ -708,3 +714,137 @@ jobs:
           tampered_package_root="$work/tampered-package-root"
           write_opkg_conf "$tampered_package_root" "$work/tampered-package-leaf"
           expect_opkg_reject "$tampered_package_root" 'tampered runtime package'
+
+  zig-profile:
+    name: Zig profile ${{ matrix.package_arch }} (${{ matrix.release_version }})
+    if: github.event_name == 'workflow_dispatch' && inputs.zig_profile
+    needs: target-registry
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release_version: '24.10.8'
+            openwrt_target: x86
+            openwrt_subtarget: '64'
+            sdk_prefix: x86-64
+            package_arch: x86_64
+            zig_target: x86_64-linux-musl
+          - release_version: '24.10.8'
+            openwrt_target: armsr
+            openwrt_subtarget: armv8
+            sdk_prefix: armsr-armv8
+            package_arch: aarch64_generic
+            zig_target: aarch64-linux-musl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install SDK host dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential file gawk gettext libncurses-dev libssl-dev python3 rsync unzip wget zstd
+      # The compiler is pinned by metadata/zig-toolchain.json; the archive is
+      # re-verified on every run even when a cache restores it.
+      - name: Install pinned Zig toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIG_URL=$(python3 -c "import json;print(json.load(open('metadata/zig-toolchain.json'))['toolchain']['archives']['x86_64-linux']['url'])")
+          ZIG_SHA=$(python3 -c "import json;print(json.load(open('metadata/zig-toolchain.json'))['toolchain']['archives']['x86_64-linux']['sha256'])")
+          ZIG_VERSION=$(python3 -c "import json;print(json.load(open('metadata/zig-toolchain.json'))['toolchain']['version'])")
+          archive="$RUNNER_TEMP/zig.tar.xz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 600 "$ZIG_URL" -o "$archive"
+          printf '%s *%s\n' "$ZIG_SHA" "$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/zig"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/zig" --strip-components=1
+          echo "ZIG=$RUNNER_TEMP/zig/zig" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/zig/zig" version | grep -Fx "$ZIG_VERSION"
+      - name: Resolve and verify official SDK
+        shell: bash
+        env:
+          OPENWRT_TARGET: ${{ matrix.openwrt_target }}
+          OPENWRT_SUBTARGET: ${{ matrix.openwrt_subtarget }}
+          SDK_PREFIX: ${{ matrix.sdk_prefix }}
+        run: |
+          set -euo pipefail
+          base="https://downloads.openwrt.org/releases/${{ matrix.release_version }}/targets/$OPENWRT_TARGET/$OPENWRT_SUBTARGET"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 "$base/sha256sums" -o "$RUNNER_TEMP/sdk-sha256sums"
+          identity=$(python3 scripts/resolve_sdk_identity.py "$RUNNER_TEMP/sdk-sha256sums" --version '${{ matrix.release_version }}' --prefix "$SDK_PREFIX")
+          read -r sdk sdk_sha <<< "$identity"
+          curl --fail --silent --show-error --location --retry 3 --max-time 600 "$base/$sdk" -o "$RUNNER_TEMP/$sdk"
+          printf '%s *%s\n' "$sdk_sha" "$RUNNER_TEMP/$sdk" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openwrt-sdk"
+          tar --zstd -xf "$RUNNER_TEMP/$sdk" -C "$RUNNER_TEMP/openwrt-sdk"
+          sdkdir=$(find "$RUNNER_TEMP/openwrt-sdk" -maxdepth 1 -type d -name "openwrt-sdk-*" -print -quit)
+          echo "SDKDIR=$sdkdir" >> "$GITHUB_ENV"
+          echo "SDK_ARCHIVE_SHA256=$sdk_sha" >> "$GITHUB_ENV"
+      - name: Build Zig payload package
+        shell: bash
+        run: |
+          set -euo pipefail
+          ipk=$(bash scripts/build_zig_payload.sh --sdk "$SDKDIR" --zig "$ZIG" \
+            --target '${{ matrix.zig_target }}' \
+            --source-dir "$GITHUB_WORKSPACE/docs/zig-feasibility/probe" \
+            --entry runtime_probe.zig)
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          cp "$ipk" "$GITHUB_WORKSPACE/output/"
+          echo "ZIG_IPK=$GITHUB_WORKSPACE/output/$(basename "$ipk")" >> "$GITHUB_ENV"
+      - name: Collect Zig target record
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/collect_target_qualification.py --profile zig \
+            --package "$ZIG_IPK" --channel stable \
+            --openwrt-version '${{ matrix.release_version }}' \
+            --architecture '${{ matrix.package_arch }}' --pkgtype ipk \
+            --source-dir "$GITHUB_WORKSPACE" --sdk-dir "$SDKDIR" \
+            --sdk-archive-sha256 "$SDK_ARCHIVE_SHA256" \
+            --config-log "$SDKDIR/../zig-defconfig.log" \
+            --zig "$ZIG" --zig-target '${{ matrix.zig_target }}' \
+            --payload-dir "$GITHUB_WORKSPACE/docs/zig-feasibility/probe" \
+            --payload-entry runtime_probe.zig \
+            --output "$RUNNER_TEMP/records/target-qualification-zig-${{ matrix.package_arch }}.json"
+      - name: Sign qualification evidence
+        shell: bash
+        env:
+          QUALIFICATION_SIGNING_KEY: ${{ secrets.QUALIFICATION_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/keys"
+          if [ -n "${QUALIFICATION_SIGNING_KEY:-}" ]; then
+            printf '%s' "$QUALIFICATION_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/keys/production.key"
+            openssl pkey -in "$RUNNER_TEMP/keys/production.key" -pubout -out "$RUNNER_TEMP/keys/public.pem"
+            echo "KEY_SOURCE=external" >> "$GITHUB_ENV"
+          else
+            # No production qualification key is provisioned yet; local test
+            # evidence is verified with --allow-local-key and never promoted.
+            python3 scripts/sign_qualification.py --generate-local-key "$RUNNER_TEMP/keys" --tool openssl
+            echo "KEY_SOURCE=local-test" >> "$GITHUB_ENV"
+          fi
+          echo "SIGN_PRIVATE=$RUNNER_TEMP/keys/qualification-signing.key" >> "$GITHUB_ENV"
+          echo "SIGN_PUBLIC=$RUNNER_TEMP/keys/qualification-signing.pub" >> "$GITHUB_ENV"
+      - name: Assemble, sign and verify qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--records "$RUNNER_TEMP/records" --package-commit "$GITHUB_SHA"
+                --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+                --artifacts-dir "$GITHUB_WORKSPACE/output"
+                --sign-private-key "$SIGN_PRIVATE" --sign-public-key "$SIGN_PUBLIC"
+                --sign-tool openssl --key-source "$KEY_SOURCE"
+                --output "$GITHUB_WORKSPACE/output/qualification-zig.json")
+          python3 scripts/build_qualification.py "${args[@]}"
+          extra=()
+          if [ "$KEY_SOURCE" = "local-test" ]; then extra+=(--allow-local-key); fi
+          python3 scripts/verify_qualification.py "$GITHUB_WORKSPACE/output/qualification-zig.json" \
+            --allow-profile-poc "${extra[@]}" --artifacts-dir "$GITHUB_WORKSPACE/output"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zig-profile-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            output/qualification-zig.json
+            output/*.ipk
+          if-no-files-found: error
