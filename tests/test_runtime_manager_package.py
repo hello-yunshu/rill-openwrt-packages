@@ -26,6 +26,7 @@ class RuntimeManagerPackageTests(unittest.TestCase):
         available_version="1.5.6-r7",
         release="24.10.8",
         runtime_binary_exists=False,
+        supports_apk_list_installed=True,
     ):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -90,15 +91,24 @@ class RuntimeManagerPackageTests(unittest.TestCase):
                 apk = bindir / "apk"
                 apk.write_text(
                     "#!/bin/sh\n"
+                    "printf '%s\\n' \"$*\" >> \"${TEST_APK_ARGS_LOG:-/dev/null}\"\n"
                     "case \"$1\" in\n"
                     "  info)\n"
                     "    if [ \"$2\" = -e ]; then\n"
                     "      case \" ${TEST_INSTALLED_PACKAGE:-} \" in *\" $3 \"*) exit 0;; esac\n"
                 "      case \" ${TEST_INSTALLED_PACKAGES:-} \" in *\" $3 \"*) exit 0;; esac\n"
                     "      exit 1\n"
-                    "    elif [ \"$2\" = -v ]; then printf '%s-1.5.6-r7\\n' \"$3\"; exit 0; fi;;\n"
+                    # apk 3.x prints the package description for `info -v`; the
+                    # installed record from `list -I` carries <name>-<version>.
+                    "    elif [ \"$2\" = -v ]; then printf '%s: Generic test package description.\\n' \"$3\"; exit 0\n"
+                    "    elif [ \"$2\" = -p ]; then exit 0\n"
+                    "    else printf '%s-%s description:\\n' \"$2\" \"${TEST_CURRENT_VERSION:-1.5.6-r7}\"; exit 0; fi;;\n"
                     "  list)\n"
-                    "    if [ \"$2\" = -u ]; then\n"
+                    "    if [ \"$2\" = -I ]; then\n"
+                    "      [ \"${TEST_APK_LIST_INSTALLED:-1}\" = 1 ] || exit 1\n"
+                    "      case \" ${TEST_INSTALLED_PACKAGES:-${TEST_INSTALLED_PACKAGE:-}} \" in *\" $3 \"*) printf '%s-%s x86_64 {test} (MIT) [installed]\\n' \"$3\" \"${TEST_CURRENT_VERSION:-1.5.6-r7}\";; esac\n"
+                    "      exit 0\n"
+                    "    elif [ \"$2\" = -u ]; then\n"
                     "      case \" ${TEST_UPDATE_PACKAGES:-} \" in *\" $3 \"*) printf '%s-2.0.0-r0 x86_64 {test} (MIT) [upgradable from: 1.0.0-r0]\\n' \"$3\";; esac\n"
                     "    elif [ \"$2\" = -a ] && [ -n \"${TEST_CANDIDATE_VERSION:-}\" ]; then\n"
                     "      printf '%s-%s x86_64 {test} (MIT)\\n' \"$3\" \"$TEST_CANDIDATE_VERSION\"\n"
@@ -121,6 +131,8 @@ class RuntimeManagerPackageTests(unittest.TestCase):
                 TEST_CANDIDATE_VERSION=available_version,
                 TEST_OPKG_LOG=str(root / "opkg.log"),
                 TEST_APK_LOG=str(root / "apk.log"),
+                TEST_APK_ARGS_LOG=str(root / "apk-args.log"),
+                TEST_APK_LIST_INSTALLED="1" if supports_apk_list_installed else "0",
                 PATH=f"{bindir}:{env['PATH']}",
             )
             result = subprocess.run(
@@ -137,6 +149,9 @@ class RuntimeManagerPackageTests(unittest.TestCase):
             apk_log = root / "apk.log"
             if apk_log.exists():
                 parsed["_testApkLog"] = apk_log.read_text()
+            apk_args_log = root / "apk-args.log"
+            if apk_args_log.exists():
+                parsed["_testApkArgsLog"] = apk_args_log.read_text()
             return result, parsed, root
 
     def test_package_is_noarch_and_never_owns_runtime_binary(self):
@@ -290,6 +305,37 @@ class RuntimeManagerPackageTests(unittest.TestCase):
         self.assertTrue(payload["feedReady"])
         self.assertTrue(payload["cfiUpdateAvailable"])
         self.assertFalse(payload["pmUpdateAvailable"])
+
+    def test_apk3_version_is_read_from_the_installed_record(self):
+        """apk 3.x prints the package description for `apk info -v`, so the
+        Runtime version must come from the installed `list -I` record."""
+        result, payload, _ = self.invoke(
+            "status",
+            release="25.12.6",
+            installed_packages="rill-runtime",
+            runtime_binary_exists=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(payload["version"], "1.5.6-r7")
+        self.assertNotIn("Generic test package description", payload["version"])
+        apk_args = payload["_testApkArgsLog"]
+        self.assertIn("list -I rill-runtime", apk_args)
+        self.assertNotIn("info -v", apk_args)
+
+    def test_apk_version_falls_back_without_list_installed_support(self):
+        result, payload, _ = self.invoke(
+            "status",
+            release="25.12.6",
+            installed_packages="rill-runtime",
+            runtime_binary_exists=True,
+            supports_apk_list_installed=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(payload["version"], "1.5.6-r7")
+        apk_args = payload["_testApkArgsLog"]
+        self.assertIn("list -I rill-runtime", apk_args)
+        self.assertRegex(apk_args, r"(?m)^info rill-runtime$")
+        self.assertNotIn("info -v", apk_args)
 
     def test_consumer_update_pins_installed_runtime_on_ipk(self):
         result, payload, _ = self.invoke(
