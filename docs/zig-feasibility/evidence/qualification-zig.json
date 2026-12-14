@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 5,
+  "buildProfile": "zig",
+  "packageCommit": "1bffaa3771148274b099ffa10119a484a92529d7",
+  "runId": 1,
+  "runAttempt": 1,
+  "package": {
+    "name": "rill-runtime",
+    "version": "1.5.6",
+    "release": 11,
+    "canonicalRecipe": "package/rill-runtime/Makefile",
+    "binary": "/usr/bin/rill-runtime",
+    "recipe": "package/rill-runtime/Makefile",
+    "payloadSource": [
+      {
+        "path": "docs/zig-feasibility/probe/runtime_probe.zig",
+        "sha256": "9d6e39358df0ded33c1b80ea6e8fb33ddc4a73fa3120cefe353f08dc76612efc"
+      }
+    ]
+  },
+  "upstream": {
+    "repository": "hello-yunshu/rill-ml",
+    "tag": "stable-main-50175cd",
+    "version": "1.5.6",
+    "commit": "50175cd54fce3a8b1cac77ec851dc468719181e8",
+    "sourceType": "immutable-git-commit",
+    "releaseUrl": "https://github.com/hello-yunshu/rill-ml/commit/50175cd54fce3a8b1cac77ec851dc468719181e8",
+    "archiveUrl": "https://github.com/hello-yunshu/rill-ml/archive/50175cd54fce3a8b1cac77ec851dc468719181e8.tar.gz",
+    "sourcePatches": []
+  },
+  "matrix": {
+    "registry": "metadata/openwrt-targets.json",
+    "scope": "poc",
+    "targets": [
+      {
+        "openwrtVersion": "24.10.8",
+        "target": "armsr",
+        "subtarget": "armv8",
+        "packageArch": "aarch64_generic",
+        "pkgtype": "ipk"
+      },
+      {
+        "openwrtVersion": "24.10.8",
+        "target": "x86",
+        "subtarget": "64",
+        "packageArch": "x86_64",
+        "pkgtype": "ipk"
+      }
+    ]
+  },
+  "build": {
+    "profile": "zig",
+    "zig": {
+      "version": "0.17.1",
+      "optimize": "ReleaseSmall",
+      "linkMode": "dynamic-musl"
+    },
+    "defaultFeatures": true,
+    "runtimeFeatures": [
+      "bandit"
+    ],
+    "sourcePatches": [],
+    "dependencies": {
+      "thirdParty": [],
+      "engine": null
+    },
+    "wasmEngine": null,
+    "payloadSource": [
+      {
+        "path": "docs/zig-feasibility/probe/runtime_probe.zig",
+        "sha256": "9d6e39358df0ded33c1b80ea6e8fb33ddc4a73fa3120cefe353f08dc76612efc"
+      }
+    ]
+  },
+  "targets": [
+    {
+      "openwrtVersion": "24.10.8",
+      "target": "armsr",
+      "subtarget": "armv8",
+      "packageArch": "aarch64_generic",
+      "pkgtype": "ipk",
+      "artifact": "rill-runtime_1.5.6-r11_aarch64_generic.ipk",
+      "sha256": "4b571a5f4aa9b63c25e81635a2ebf49b83abfe4f51d85378d561b090e60fce26",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+      "binarySize": 183808,
+      "interpreter": "/lib/ld-musl-aarch64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "aarch64_generic",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "AArch64",
+      "qualificationState": "PASS",
+      "zigTarget": "aarch64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "f74a3578603f573aa73d15e843a05a803c609f2af295ec6540988e689a0cf86b",
+        "archiveSha256": "5f430f5b30c9ea6dc472710356c139abf916b7ebd5de14e108e9cc204f40a2a4",
+        "openwrtVersion": "24.10.8"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "shippedBinarySha256": "3503a55c2a94768a399d0054365a64661c2c20f26b7422e246655daadc243af1",
+        "byteIdentical": true
+      }
+    },
+    {
+      "openwrtVersion": "24.10.8",
+      "target": "x86",
+      "subtarget": "64",
+      "packageArch": "x86_64",
+      "pkgtype": "ipk",
+      "artifact": "rill-runtime_1.5.6-r11_x86_64.ipk",
+      "sha256": "ec2030b2d259e7d0bfbdf08324b3eacadb4ec3b3eb16ef392b612e95389b369e",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "9cae7a89b6cc57d30e6d3bda6b7648eb02bfde5286d1440340616e3cc252447c",
+      "binarySize": 193344,
+      "interpreter": "/lib/ld-musl-x86_64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "x86_64",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "Advanced Micro Devices X86-64",
+      "qualificationState": "PASS",
+      "zigTarget": "x86_64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "ceb3f0ea6661f1b47df22c8fe9261ceda064598036dacdff2608f1b0c28d35b9",
+        "archiveSha256": "ac4a0405d2eea821b06f93c14ba13ffa90ad0457648903df7dde02570027ab21",
+        "openwrtVersion": "24.10.8"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "9cae7a89b6cc57d30e6d3bda6b7648eb02bfde5286d1440340616e3cc252447c",
+        "shippedBinarySha256": "9cae7a89b6cc57d30e6d3bda6b7648eb02bfde5286d1440340616e3cc252447c",
+        "byteIdentical": true
+      }
+    }
+  ],
+  "qualificationState": "profile-poc",
+  "releaseEligible": false,
+  "attestation": {
+    "algorithm": "ed25519",
+    "tool": "openssl",
+    "canonicalization": "json-sorted-compact-utf8-excluding-attestation",
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAiM/Jtz5GOZ/fA2h1r+WgWHt4UJXlfKJHjEdrNYSrxQY=\n-----END PUBLIC KEY-----\n",
+    "publicKeySha256": "0146cb953df91a64ee007b524577a2006fcaa0744f92cc25db5d1eec9c0c3d6c",
+    "keySource": "local-test",
+    "signature": "ra2eOxFq/TL+9tFzVSx6WpHRY/lVqQ1B4VQfGv3v4VQ/jyIQw0Q/67cEipxi8m6mSqpO3BHwpWiZMWyodxDbDQ=="
+  }
+}

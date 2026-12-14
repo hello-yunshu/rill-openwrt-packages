@@ -1,0 +1,21 @@
+# 2026-12-14T17:46:30Z production-path verification
+
+## Rust profile regression (released v1.5.6-r11 evidence)
+PASS
+rc=0
+
+## Zig profile (pure Zig IPKs, x86_64 + aarch64_generic)
+PASS Zig profile evidence; not a Rust-profile promotion
+rc=0
+
+## Zig+Wasmtime profile (prebuilt engine asset)
+PASS Zig profile evidence; not a Rust-profile promotion
+rc=0
+
+## Tampered engine evidence must fail
+ERROR: attestation signature does not cover the current evidence
+rc=1
+
+## Unsigned Zig evidence must fail
+ERROR: Zig evidence must carry an attestation block
+rc=1

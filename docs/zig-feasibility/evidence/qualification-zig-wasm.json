@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 5,
+  "buildProfile": "zig+wasmtime",
+  "packageCommit": "1bffaa3771148274b099ffa10119a484a92529d7",
+  "runId": 2,
+  "runAttempt": 1,
+  "package": {
+    "name": "rill-runtime",
+    "version": "1.5.6",
+    "release": 11,
+    "canonicalRecipe": "package/rill-runtime/Makefile",
+    "binary": "/usr/bin/rill-runtime",
+    "recipe": "package/rill-runtime/Makefile",
+    "payloadSource": [
+      {
+        "path": "docs/zig-feasibility/probe/wasmtime_c.zig",
+        "sha256": "a59ee0fba2aadc995194f0f2ffd470183cd7b699230086f31acd8cee4e615c90"
+      },
+      {
+        "path": "docs/zig-feasibility/probe/wasmtime_probe.zig",
+        "sha256": "a9c2d79998bd93f1abe24325f273091f15ed88741b5072d24f5948abe7645883"
+      }
+    ]
+  },
+  "upstream": {
+    "repository": "hello-yunshu/rill-ml",
+    "tag": "stable-main-50175cd",
+    "version": "1.5.6",
+    "commit": "50175cd54fce3a8b1cac77ec851dc468719181e8",
+    "sourceType": "immutable-git-commit",
+    "releaseUrl": "https://github.com/hello-yunshu/rill-ml/commit/50175cd54fce3a8b1cac77ec851dc468719181e8",
+    "archiveUrl": "https://github.com/hello-yunshu/rill-ml/archive/50175cd54fce3a8b1cac77ec851dc468719181e8.tar.gz",
+    "sourcePatches": []
+  },
+  "matrix": {
+    "registry": "metadata/openwrt-targets.json",
+    "scope": "poc",
+    "targets": [
+      {
+        "openwrtVersion": "24.10.8",
+        "target": "x86",
+        "subtarget": "64",
+        "packageArch": "x86_64",
+        "pkgtype": "ipk"
+      }
+    ]
+  },
+  "build": {
+    "profile": "zig+wasmtime",
+    "zig": {
+      "version": "0.17.1",
+      "optimize": "ReleaseSmall",
+      "linkMode": "dynamic-musl"
+    },
+    "defaultFeatures": true,
+    "runtimeFeatures": [
+      "bandit",
+      "wasm"
+    ],
+    "sourcePatches": [],
+    "dependencies": {
+      "thirdParty": [],
+      "engine": "wasmtime-c-api"
+    },
+    "wasmEngine": {
+      "engine": "wasmtime v49.0.6",
+      "features": [
+        "component-model",
+        "runtime",
+        "cranelift"
+      ],
+      "source": "prebuilt-release",
+      "asset": {
+        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v49.0.6/wasmtime-v49.0.6-x86_64-musl-c-api.tar.xz",
+        "sha256": "08a2e0b9f7f08fbb225c985adf6f712c8f2b5440e4ee8a1510717efe5ff0ff6d"
+      }
+    },
+    "payloadSource": [
+      {
+        "path": "docs/zig-feasibility/probe/wasmtime_c.zig",
+        "sha256": "a59ee0fba2aadc995194f0f2ffd470183cd7b699230086f31acd8cee4e615c90"
+      },
+      {
+        "path": "docs/zig-feasibility/probe/wasmtime_probe.zig",
+        "sha256": "a9c2d79998bd93f1abe24325f273091f15ed88741b5072d24f5948abe7645883"
+      }
+    ]
+  },
+  "targets": [
+    {
+      "openwrtVersion": "24.10.8",
+      "target": "x86",
+      "subtarget": "64",
+      "packageArch": "x86_64",
+      "pkgtype": "ipk",
+      "artifact": "rill-runtime_1.5.6-r11_x86_64.ipk",
+      "sha256": "533ef137b082b3bcfdeb2ebf3d2af01e85fb569caeeb9790a1499585977aa9b1",
+      "binary": "/usr/bin/rill-runtime",
+      "binarySha256": "65e6ac15f6f418254661d754fa67aa5daeb1f69135adc4d8a9ac4c013732ae94",
+      "binarySize": 15867120,
+      "interpreter": "/lib/ld-musl-x86_64.so.1",
+      "packageMetadata": {
+        "name": "rill-runtime",
+        "version": "1.5.6-r11",
+        "architecture": "x86_64",
+        "conflicts": [
+          "rill-runtime-preview"
+        ]
+      },
+      "packageMetadataFiles": [],
+      "elfClass": "ELF64",
+      "endianness": "little",
+      "elfMachine": "Advanced Micro Devices X86-64",
+      "qualificationState": "PASS",
+      "zigTarget": "x86_64-linux-musl",
+      "sdk": {
+        "configurationLogSha256": "ceb3f0ea6661f1b47df22c8fe9261ceda064598036dacdff2608f1b0c28d35b9",
+        "archiveSha256": "ac4a0405d2eea821b06f93c14ba13ffa90ad0457648903df7dde02570027ab21",
+        "openwrtVersion": "24.10.8"
+      },
+      "reproducibility": {
+        "checked": true,
+        "runs": 2,
+        "rebuiltBinarySha256": "65e6ac15f6f418254661d754fa67aa5daeb1f69135adc4d8a9ac4c013732ae94",
+        "shippedBinarySha256": "65e6ac15f6f418254661d754fa67aa5daeb1f69135adc4d8a9ac4c013732ae94",
+        "byteIdentical": true
+      }
+    }
+  ],
+  "qualificationState": "profile-poc",
+  "releaseEligible": false,
+  "attestation": {
+    "algorithm": "ed25519",
+    "tool": "openssl",
+    "canonicalization": "json-sorted-compact-utf8-excluding-attestation",
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAiM/Jtz5GOZ/fA2h1r+WgWHt4UJXlfKJHjEdrNYSrxQY=\n-----END PUBLIC KEY-----\n",
+    "publicKeySha256": "0146cb953df91a64ee007b524577a2006fcaa0744f92cc25db5d1eec9c0c3d6c",
+    "keySource": "local-test",
+    "signature": "5OSokaq6uW/g1ClXflBqzBmqoNuzXa/hm5QZdWg07zb6CwM8J/rzUvZyyZXFSrhiDrCVO/JbMP7Vepb2PqxoAQ=="
+  }
+}

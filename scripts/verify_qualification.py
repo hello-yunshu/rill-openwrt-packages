@@ -424,6 +424,17 @@ def verify_zig_v5(data: dict, args: argparse.Namespace) -> list[str]:
                 errors.append(f"actual artifact inspection failed: {error}")
     if seen != set(declared):
         errors.append("target evidence differs from the declared matrix")
+    attestation = data.get("attestation")
+    if not isinstance(attestation, dict):
+        errors.append("Zig evidence must carry an attestation block")
+    else:
+        try:
+            from .qualification_attestation import LOCAL_KEY_SOURCE, verify as verify_attestation
+        except ImportError:
+            from qualification_attestation import LOCAL_KEY_SOURCE, verify as verify_attestation
+        errors.extend(verify_attestation(data, attestation))
+        if attestation.get("keySource") == LOCAL_KEY_SOURCE and not getattr(args, "allow_local_key", False):
+            errors.append("local test signing key is not a production qualification key")
 
     selected = data.get("package", {})
     for key, expected in (("version", args.version), ("release", args.release)):
@@ -446,7 +457,14 @@ def verify(data: dict, args: argparse.Namespace) -> list[str]:
     if schema == 5:
         return verify_zig_v5(data, args)
     if schema in (3, 4):
-        return verify_v3(data, args)
+        errors = verify_v3(data, args)
+        if isinstance(data.get("attestation"), dict):
+            try:
+                from .qualification_attestation import verify as verify_attestation
+            except ImportError:
+                from qualification_attestation import verify as verify_attestation
+            errors.extend(verify_attestation(data, data["attestation"]))
+        return errors
     if getattr(args, "channel", "stable") == "preview":
         return ["Preview requires schemaVersion 3 with per-target binary identity"]
     if schema in (1, 2) and not getattr(args, "allow_legacy_stable", False):
@@ -523,6 +541,7 @@ def main() -> int:
     parser.add_argument("--apk", default="apk", help="SDK apk executable for actual APK inspection")
     parser.add_argument("--allow-legacy-stable", action="store_true", help="read historical Stable structure only; never Preview/new promotion")
     parser.add_argument("--allow-profile-poc", action="store_true", help="read non-release Zig profile evidence; never a promotion")
+    parser.add_argument("--allow-local-key", action="store_true", help="accept attestation signed by the documented local test key")
     parser.add_argument("--channel", choices=("stable", "preview"), default="stable")
     parser.add_argument("--package-commit")
     parser.add_argument("--version")
