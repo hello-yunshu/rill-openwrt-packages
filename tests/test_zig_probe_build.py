@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 from scripts import check_zig_probe_rows
+from scripts.zig_probe_apk_sdk import apk_sdk
 from scripts.zig_probe_matrix import probe_matrix
 from scripts.zig_probe_profile import (
     expected_artifact,
@@ -140,6 +141,13 @@ class RowSetTests(unittest.TestCase):
         directory = self.evidence_tree(records)
         with self.assertRaises(ValueError):
             check_zig_probe_rows.check(directory, fixture.COMMIT)
+
+    def test_apk_sdk_coordinates_are_shell_safe(self):
+        values = apk_sdk()
+        self.assertEqual(set(values), {"release", "target", "subtarget", "prefix"})
+        self.assertRegex(values["release"], r"^[0-9]+\.[0-9]+\.[0-9]+$")
+        for key, value in values.items():
+            self.assertNotRegex(value, r"[^A-Za-z0-9._-]", key)
 
     def test_matrix_covers_the_registry(self):
         matrix = probe_matrix()

@@ -149,11 +149,6 @@ jobs:
             --source-dir "$GITHUB_WORKSPACE/docs/zig-feasibility/probe" \
             --out-dir "$stage")
           test -f "$pkg"
-          if [ '${{ matrix.pkgtype }}' = apk ]; then
-            # The aggregate job has no SDK, so the row ships the very apk tool
-            # that built the package for byte-level re-inspection.
-            cp "$SDKDIR/staging_dir/host/bin/apk" "$stage/apk"
-          fi
           ( cd "$stage" && sha256sum "$(basename "$pkg")" > SHA256SUMS )
           echo "PROBE_PACKAGE=$pkg" >> "$GITHUB_ENV"
           echo "STAGE=$stage" >> "$GITHUB_ENV"
@@ -237,6 +232,32 @@ jobs:
           set -euo pipefail
           python3 scripts/check_zig_probe_rows.py evidence --head "$(git rev-parse HEAD)"
 
+      - name: Fetch the official apk tool for byte re-inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          # SDK host tools are launcher scripts with relative libraries, so a
+          # copied wrapper cannot run. Fetch the same official SDK as the APK
+          # rows, verified by its published digest, and use its host apk tool.
+          if ! command -v zstd >/dev/null; then
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y zstd
+          fi
+          eval "$(python3 scripts/zig_probe_apk_sdk.py --shell)"
+          base="https://downloads.openwrt.org/releases/$release/targets/$target/$subtarget"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 "$base/sha256sums" -o "$RUNNER_TEMP/apk-sdk-sha256sums"
+          identity=$(python3 scripts/resolve_sdk_identity.py "$RUNNER_TEMP/apk-sdk-sha256sums" --version "$release" --prefix "$prefix")
+          read -r sdk sdk_sha <<< "$identity"
+          curl --fail --silent --show-error --location --retry 3 --max-time 900 "$base/$sdk" -o "$RUNNER_TEMP/$sdk"
+          printf '%s *%s\n' "$sdk_sha" "$RUNNER_TEMP/$sdk" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/apk-sdk"
+          tar --zstd -xf "$RUNNER_TEMP/$sdk" -C "$RUNNER_TEMP/apk-sdk" --wildcards 'openwrt-sdk-*/staging_dir/host'
+          apk_tool=$(find "$RUNNER_TEMP/apk-sdk" -path '*/staging_dir/host/bin/apk' -type f -print -quit)
+          test -n "$apk_tool"
+          chmod +x "$apk_tool"
+          "$apk_tool" --version
+          echo "APK_TOOL=$apk_tool" >> "$GITHUB_ENV"
+
       - name: Generate and sign ephemeral test evidence
         shell: bash
         run: |
@@ -244,15 +265,6 @@ jobs:
           head_sha=$(git rev-parse HEAD)
           keys="$RUNNER_TEMP/zprobe-keys"
           mkdir -p "$keys"
-          apk_tool=$(find evidence -type f -name apk | sort | head -n 1)
-          test -n "$apk_tool"
-          # Artifact archives do not preserve the executable bit.
-          chmod +x "$apk_tool"
-          apk_sha=$(sha256sum "$apk_tool" | cut -d' ' -f1)
-          while read -r tool; do
-            test "$(sha256sum "$tool" | cut -d' ' -f1)" = "$apk_sha" || {
-              echo "apk tools differ between rows" >&2; exit 1; }
-          done < <(find evidence -type f -name apk)
           # Ephemeral key generated inside this job. No production secret is
           # read, and the resulting evidence is never release eligible.
           python3 scripts/sign_qualification.py --generate-local-key "$keys" --tool openssl
@@ -260,7 +272,7 @@ jobs:
             --records evidence \
             --package-commit "$head_sha" --checkout "$PWD" \
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
-            --artifacts-dir evidence --apk "$apk_tool" \
+            --artifacts-dir evidence --apk "$APK_TOOL" \
             --sign-private-key "$keys/qualification-signing.key" \
             --sign-public-key "$keys/qualification-signing.pub" \
             --sign-tool openssl --key-source local-test \
@@ -269,7 +281,7 @@ jobs:
             --output "$GITHUB_WORKSPACE/qualification-zig-probe.json"
           python3 scripts/verify_qualification.py "$GITHUB_WORKSPACE/qualification-zig-probe.json" \
             --channel stable --package-commit "$head_sha" --checkout "$PWD" \
-            --artifacts-dir evidence --apk "$apk_tool" \
+            --artifacts-dir evidence --apk "$APK_TOOL" \
             --allow-local-test-key \
             --require-full-matrix --require-rebuild --require-execution
       - name: Record the evidence boundary
