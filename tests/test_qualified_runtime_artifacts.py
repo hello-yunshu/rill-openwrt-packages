@@ -100,5 +100,18 @@ class QualifiedBytes(unittest.TestCase):
                         qualified.fetch_qualified(bad,Path(directory),'24.10.8','x86_64','ipk',output)
                 self.assertFalse(output.exists())
 
+    def test_experimental_zig_evidence_is_never_a_stable_manifest(self):
+        """Schema 5 probe evidence must not satisfy a Stable consumer."""
+        contract,proof,raw,rows,run,payload,target=self.fixture()
+        probe=dict(proof,schemaVersion=5,releaseEligible=False,qualificationState='experimental-probe',
+                   buildProfile='zig')
+        probe_raw=json.dumps(probe).encode()
+        def api(path):return {'artifacts':rows} if '/artifacts?' in path else run
+        def artifact(identifier):return zipped('qualification.json',probe_raw)
+        with patch.object(qualified,'api',api),patch.object(qualified,'artifact_bytes',artifact), \
+             patch.object(qualified.subprocess,'run'):
+            with self.assertRaisesRegex(ValueError,'identity mismatch'):
+                qualified.fetch_manifest(123,2,'a'*40,Path('.'))
+
 
 if __name__=='__main__':unittest.main(verbosity=2)

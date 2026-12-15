@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "package": {
+    "name": "rill-runtime-zig-probe",
+    "version": "0.0.0",
+    "release": 1,
+    "binary": "/usr/libexec/rill-zig-probe/runtime-probe",
+    "recipe": "docs/zig-feasibility/probe/sdk-package.Makefile"
+  },
+  "channel": "experimental",
+  "entry": "runtime_probe.zig",
+  "optimize": "ReleaseSmall",
+  "linkMode": "dynamic-musl",
+  "zigArgs": [],
+  "notes": [
+    "The probe is research infrastructure: it is not the Runtime, it does not implement Bandit or the WASM host contract, and it is never release eligible.",
+    "Every build must use these parameters; the collector and verifier hash this file and reject evidence that records different values."
+  ]
+}
