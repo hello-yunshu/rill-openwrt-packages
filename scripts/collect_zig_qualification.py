@@ -75,19 +75,25 @@ def sysroot(toolchain_dir: Path) -> dict:
     raise ValueError("SDK toolchain sysroot has no identifiable libc")
 
 
-def build_payload(args, item: dict, payload_dir: Path, toolchain_dir: Path, binary: Path) -> str:
-    command = [args.zig, "build-exe", str(payload_dir / item["entry"]),
+def build_payload(args, item: dict, sources: list[Path], toolchain_dir: Path,
+                  work: Path, binary: Path) -> str:
+    # Rebuild from the same relative entry name the recipe compiles, so an
+    # absolute path cannot leak into the binary and make an honest rebuild look
+    # different from the packaged payload.
+    for path in sources:
+        (work / path.name).write_bytes(path.read_bytes())
+    command = [args.zig, "build-exe", item["entry"],
                "-target", args.zig_target, "--sysroot", str(toolchain_dir),
                "-O", item["optimize"]]
     if item["linkMode"] == "dynamic-musl":
         command += ["-dynamic", "-lc"]
     # A private cache per run keeps the two rebuilds independent instead of
     # letting one reuse the other's compiled objects.
-    cache = binary.parent / "zig-cache"
-    global_cache = binary.parent / "zig-global-cache"
+    cache = work / "zig-cache"
+    global_cache = work / "zig-global-cache"
     command += item["zigArgs"] + ["--cache-dir", str(cache), "--global-cache-dir", str(global_cache),
                                   f"-femit-bin={binary}"]
-    completed = subprocess.run(command, capture_output=True, cwd=str(payload_dir))
+    completed = subprocess.run(command, capture_output=True, cwd=str(work))
     if completed.returncode:
         raise ValueError("payload rebuild failed: " + completed.stderr.decode(errors="replace")[-400:])
     return sha256_file(binary)
@@ -173,7 +179,7 @@ def collect(args) -> dict:
         with tempfile.TemporaryDirectory(prefix="rill-zig-rebuild-a-") as first, \
                 tempfile.TemporaryDirectory(prefix="rill-zig-rebuild-b-") as second:
             rebuilds = [
-                build_payload(args, item, payload_dir, toolchains[0], Path(directory) / "runtime-probe")
+                build_payload(args, item, sources, toolchains[0], Path(directory), Path(directory) / "runtime-probe")
                 for directory in (first, second)
             ]
         if rebuilds[0] != rebuilds[1] or rebuilds[0] != inspected["binarySha256"]:

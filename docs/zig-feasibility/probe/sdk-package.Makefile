@@ -40,7 +40,7 @@ define Build/Prepare
 endef
 
 define Build/Compile
-	$(ZIG) build-exe $(PKG_BUILD_DIR)/@ENTRY@ -target $(ZIG_TARGET) \
+	cd $(PKG_BUILD_DIR) && $(ZIG) build-exe @ENTRY@ -target $(ZIG_TARGET) \
 		--sysroot $(TOOLCHAIN_DIR) -O $(ZIG_OPTIMIZE) $(ZIG_EXTRA) \
 		-femit-bin=$(PKG_BUILD_DIR)/@BINARY_NAME@
 endef

@@ -89,7 +89,7 @@ jobs:
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y \
-            build-essential file gawk gettext libncurses-dev libssl-dev python3 rsync unzip wget zstd qemu-user-static
+            build-essential file gawk gettext libncurses-dev libssl-dev python3 rsync unzip wget zstd qemu-user-binfmt qemu-user
       - name: Install pinned Zig toolchain
         shell: bash
         run: |
@@ -160,8 +160,8 @@ jobs:
           toolchain="${toolchains[0]}"
           case '${{ matrix.package_arch }}' in
             x86_64) mode=native; qemu="" ;;
-            aarch64*) mode=qemu-aarch64; qemu=/usr/bin/qemu-aarch64-static ;;
-            arm_*) mode=qemu-arm; qemu=/usr/bin/qemu-arm-static ;;
+            aarch64*) mode=qemu-aarch64; qemu=$(command -v qemu-aarch64-static || command -v qemu-aarch64) ;;
+            arm_*) mode=qemu-arm; qemu=$(command -v qemu-arm-static || command -v qemu-arm) ;;
             *) echo "unsupported probe architecture" >&2; exit 1 ;;
           esac
           apk_args=()
