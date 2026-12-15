@@ -38,3 +38,6 @@ Thumbs.db
 # ---- Python ----
 __pycache__/
 *.pyc
+
+# ---- Trae 任务附件：不属于产品源码 ----
+.attachments/

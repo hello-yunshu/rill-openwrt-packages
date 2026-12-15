@@ -98,8 +98,8 @@ jobs:
           ZIG_SHA=$(python3 -c "import json;print(json.load(open('metadata/zig-toolchain.json'))['toolchain']['archives']['x86_64-linux']['sha256'])")
           ZIG_VERSION=$(python3 -c "import json;print(json.load(open('metadata/zig-toolchain.json'))['toolchain']['version'])")
           archive="$RUNNER_TEMP/zig.tar.xz"
-          curl --fail --silent --show-error --location --retry 3 --max-time 900 "$ZIG_URL" -o "$archive"
-          printf '%s *%s\n' "$ZIG_SHA" "$archive" | sha256sum -c -
+          python3 scripts/fetch_verified.py --url "$ZIG_URL" --sha256 "$ZIG_SHA" \
+            --output "$archive" --label zig-archive --max-time 1800
           mkdir -p "$RUNNER_TEMP/zig"
           tar -xJf "$archive" -C "$RUNNER_TEMP/zig" --strip-components=1
           echo "ZIG=$RUNNER_TEMP/zig/zig" >> "$GITHUB_ENV"
@@ -113,11 +113,12 @@ jobs:
         run: |
           set -euo pipefail
           base="https://downloads.openwrt.org/releases/${{ matrix.release_version }}/targets/$OPENWRT_TARGET/$OPENWRT_SUBTARGET"
-          curl --fail --silent --show-error --location --retry 3 --max-time 120 "$base/sha256sums" -o "$RUNNER_TEMP/sdk-sha256sums"
+          python3 scripts/fetch_verified.py --url "$base/sha256sums" \
+            --output "$RUNNER_TEMP/sdk-sha256sums" --max-size 4194304 --label sdk-sha256sums
           identity=$(python3 scripts/resolve_sdk_identity.py "$RUNNER_TEMP/sdk-sha256sums" --version '${{ matrix.release_version }}' --prefix "$SDK_PREFIX")
           read -r sdk sdk_sha <<< "$identity"
-          curl --fail --silent --show-error --location --retry 3 --max-time 900 "$base/$sdk" -o "$RUNNER_TEMP/$sdk"
-          printf '%s *%s\n' "$sdk_sha" "$RUNNER_TEMP/$sdk" | sha256sum -c -
+          python3 scripts/fetch_verified.py --url "$base/$sdk" --sha256 "$sdk_sha" \
+            --output "$RUNNER_TEMP/$sdk" --label "sdk-$sdk" --max-time 1800
           mkdir -p "$RUNNER_TEMP/openwrt-sdk"
           tar --zstd -xf "$RUNNER_TEMP/$sdk" -C "$RUNNER_TEMP/openwrt-sdk"
           sdkdir=$(find "$RUNNER_TEMP/openwrt-sdk" -maxdepth 1 -type d -name "openwrt-sdk-${{ matrix.release_version }}-${{ matrix.sdk_prefix }}_*" -print -quit)
@@ -245,11 +246,12 @@ jobs:
           fi
           eval "$(python3 scripts/zig_probe_apk_sdk.py --shell)"
           base="https://downloads.openwrt.org/releases/$release/targets/$target/$subtarget"
-          curl --fail --silent --show-error --location --retry 3 --max-time 120 "$base/sha256sums" -o "$RUNNER_TEMP/apk-sdk-sha256sums"
+          python3 scripts/fetch_verified.py --url "$base/sha256sums" \
+            --output "$RUNNER_TEMP/apk-sdk-sha256sums" --max-size 4194304 --label apk-sdk-sha256sums
           identity=$(python3 scripts/resolve_sdk_identity.py "$RUNNER_TEMP/apk-sdk-sha256sums" --version "$release" --prefix "$prefix")
           read -r sdk sdk_sha <<< "$identity"
-          curl --fail --silent --show-error --location --retry 3 --max-time 900 "$base/$sdk" -o "$RUNNER_TEMP/$sdk"
-          printf '%s *%s\n' "$sdk_sha" "$RUNNER_TEMP/$sdk" | sha256sum -c -
+          python3 scripts/fetch_verified.py --url "$base/$sdk" --sha256 "$sdk_sha" \
+            --output "$RUNNER_TEMP/$sdk" --label "apk-sdk-$sdk" --max-time 1800
           mkdir -p "$RUNNER_TEMP/apk-sdk"
           tar --zstd -xf "$RUNNER_TEMP/$sdk" -C "$RUNNER_TEMP/apk-sdk" --wildcards 'openwrt-sdk-*/staging_dir/host'
           apk_tool=$(find "$RUNNER_TEMP/apk-sdk" -path '*/staging_dir/host/bin/apk' -type f -print -quit)
