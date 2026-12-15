@@ -19,16 +19,10 @@ from pathlib import Path
 
 try:
     from .inspect_zig_probe_package import apk_identity, ipk
-    from .zig_probe_profile import identity
+    from .zig_probe_profile import identity, probe_mode
 except ImportError:
     from inspect_zig_probe_package import apk_identity, ipk
-    from zig_probe_profile import identity
-
-QEMU = {
-    "x86_64": None,
-    "aarch64_generic": "qemu-aarch64",
-    "arm_cortex-a7_neon-vfpv4": "qemu-arm",
-}
+    from zig_probe_profile import identity, probe_mode
 KNOWN_SHA256 = hashlib.sha256(b"rill-model-pack:v1").hexdigest()
 
 
@@ -70,10 +64,10 @@ def run(binary: Path, args: list[str], mode: str, qemu: Path | None, sysroot: Pa
 def execute(package: Path, arch: str, pkgtype: str, mode: str, qemu: Path | None,
             sysroot: Path | None, apk_tool: str, loader: Path | None = None) -> dict:
     item = identity()
-    expected_mode = QEMU.get(arch)
-    if expected_mode is None and mode != "native":
-        raise ValueError(f"{arch} must run natively")
-    if expected_mode is not None and mode != expected_mode:
+    expected_mode = probe_mode(arch)
+    if mode != expected_mode:
+        if expected_mode == "native":
+            raise ValueError(f"{arch} must run natively")
         raise ValueError(f"{arch} needs {expected_mode}, not {mode}")
     with tempfile.TemporaryDirectory(prefix="rill-zig-probe-run-") as directory:
         binary = Path(directory) / "runtime-probe"
