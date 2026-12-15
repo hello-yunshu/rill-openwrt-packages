@@ -4,7 +4,7 @@
 Production keys follow the repository rule: they live outside the tree and are
 never committed. When no production key is provisioned, use
 `--generate-local-key DIR` and pass `--key-source local-test`; the verifier
-rejects such evidence unless `--allow-local-key` is given explicitly.
+rejects such evidence unless `--allow-local-test-key` is given explicitly.
 """
 from __future__ import annotations
 

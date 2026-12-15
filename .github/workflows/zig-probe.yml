@@ -149,6 +149,11 @@ jobs:
             --source-dir "$GITHUB_WORKSPACE/docs/zig-feasibility/probe" \
             --out-dir "$stage")
           test -f "$pkg"
+          if [ '${{ matrix.pkgtype }}' = apk ]; then
+            # The aggregate job has no SDK, so the row ships the very apk tool
+            # that built the package for byte-level re-inspection.
+            cp "$SDKDIR/staging_dir/host/bin/apk" "$stage/apk"
+          fi
           ( cd "$stage" && sha256sum "$(basename "$pkg")" > SHA256SUMS )
           echo "PROBE_PACKAGE=$pkg" >> "$GITHUB_ENV"
           echo "STAGE=$stage" >> "$GITHUB_ENV"
@@ -239,6 +244,13 @@ jobs:
           head_sha=$(git rev-parse HEAD)
           keys="$RUNNER_TEMP/zprobe-keys"
           mkdir -p "$keys"
+          apk_tool=$(find evidence -type f -name apk | sort | head -n 1)
+          test -n "$apk_tool"
+          apk_sha=$(sha256sum "$apk_tool" | cut -d' ' -f1)
+          while read -r tool; do
+            test "$(sha256sum "$tool" | cut -d' ' -f1)" = "$apk_sha" || {
+              echo "apk tools differ between rows" >&2; exit 1; }
+          done < <(find evidence -type f -name apk)
           # Ephemeral key generated inside this job. No production secret is
           # read, and the resulting evidence is never release eligible.
           python3 scripts/sign_qualification.py --generate-local-key "$keys" --tool openssl
@@ -246,7 +258,7 @@ jobs:
             --records evidence \
             --package-commit "$head_sha" --checkout "$PWD" \
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
-            --artifacts-dir evidence \
+            --artifacts-dir evidence --apk "$apk_tool" \
             --sign-private-key "$keys/qualification-signing.key" \
             --sign-public-key "$keys/qualification-signing.pub" \
             --sign-tool openssl --key-source local-test \
@@ -255,7 +267,7 @@ jobs:
             --output "$GITHUB_WORKSPACE/qualification-zig-probe.json"
           python3 scripts/verify_qualification.py "$GITHUB_WORKSPACE/qualification-zig-probe.json" \
             --channel stable --package-commit "$head_sha" --checkout "$PWD" \
-            --artifacts-dir evidence \
+            --artifacts-dir evidence --apk "$apk_tool" \
             --allow-local-test-key \
             --require-full-matrix --require-rebuild --require-execution
       - name: Record the evidence boundary
