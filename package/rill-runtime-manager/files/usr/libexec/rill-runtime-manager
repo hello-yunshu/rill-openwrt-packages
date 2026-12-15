@@ -119,7 +119,7 @@ package_installed() {
 			command -v apk >/dev/null 2>&1 && apk info -e "$_pi_package" >/dev/null 2>&1
 			;;
 		ipk)
-			command -v opkg >/dev/null 2>&1 && opkg status "$_pi_package" 2>/dev/null | grep -q '^Status:.*installed'
+			command -v opkg >/dev/null 2>&1 && opkg status "$_pi_package" 2>/dev/null | awk '$1 == "Status:" && $2 == "install" && $4 == "installed" { found=1 } END { exit !found }'
 			;;
 		*) return 1 ;;
 	esac
@@ -310,7 +310,7 @@ version_gte() {
 	_vg_minimum="$2"
 	case "$RILL_PKGTYPE" in
 		apk) [ "$(apk version -t "$_vg_candidate" "$_vg_minimum" 2>/dev/null)" != '<' ] ;;
-		ipk) opkg compare-versions "$_vg_candidate" ge "$_vg_minimum" >/dev/null 2>&1 ;;
+		ipk) opkg compare-versions "$_vg_candidate" '>=' "$_vg_minimum" >/dev/null 2>&1 ;;
 		*) return 1 ;;
 	esac
 }
@@ -320,7 +320,7 @@ version_lt() {
 	_vl_maximum="$2"
 	case "$RILL_PKGTYPE" in
 		apk) [ "$(apk version -t "$_vl_candidate" "$_vl_maximum" 2>/dev/null)" = '<' ] ;;
-		ipk) opkg compare-versions "$_vl_candidate" lt "$_vl_maximum" >/dev/null 2>&1 ;;
+		ipk) opkg compare-versions "$_vl_candidate" '<<' "$_vl_maximum" >/dev/null 2>&1 ;;
 		*) return 1 ;;
 	esac
 }

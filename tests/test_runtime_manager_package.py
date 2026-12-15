@@ -10,6 +10,56 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "package/rill-runtime-manager/files/usr/libexec/rill-runtime-manager"
 PACKAGE = ROOT / "package/rill-runtime-manager"
 
+# OpenWrt 24.10 opkg accepts <= < > >= = << >>, not ge/lt.  Keep this
+# comparator deliberately strict so a regression to the long operator names
+# fails instead of inheriting the mock's former unconditional `exit 0`.
+OPKG_COMPARE_STUB = r"""#!/usr/bin/env python3
+import operator
+import re
+import sys
+
+
+def version_key(value):
+    upstream, separator, revision = value.rpartition("-")
+    if not separator:
+        upstream, revision = value, ""
+
+    def parts(text):
+        return tuple(
+            (0, int(piece)) if piece.isdigit() else (1, piece)
+            for piece in re.split(r"(\d+)", text)
+            if piece
+        )
+
+    return parts(upstream), parts(revision)
+
+
+def main(argv):
+    if len(argv) != 3:
+        print("usage: opkg compare-versions <v1> <op> <v2>", file=sys.stderr)
+        return 1
+    left_value, op, right_value = argv
+    operations = {
+        ">=": operator.ge,
+        "<<": operator.lt,
+        "<=": operator.le,
+        "<": operator.lt,
+        ">": operator.gt,
+        ">>": operator.gt,
+        "=": operator.eq,
+    }
+    if op not in operations:
+        print(f"pkg_version_satisfied: Unknown operator: {op}.", file=sys.stderr)
+        return 1
+    left = version_key(left_value)
+    right = version_key(right_value)
+    return 0 if operations[op](left, right) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+"""
+
 
 class RuntimeManagerPackageTests(unittest.TestCase):
     def invoke(
@@ -24,9 +74,11 @@ class RuntimeManagerPackageTests(unittest.TestCase):
         update_packages="",
         legacy_source=False,
         available_version="1.5.6-r7",
+        ipk_status="install user installed",
         release="24.10.8",
         runtime_binary_exists=False,
         supports_apk_list_installed=True,
+        call_function=False,
     ):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -70,7 +122,7 @@ class RuntimeManagerPackageTests(unittest.TestCase):
                 "#!/bin/sh\n"
                 "case \"$1\" in\n"
                 "  status)\n"
-                "    case \" ${TEST_INSTALLED_PACKAGES:-${TEST_INSTALLED_PACKAGE:-}} \" in *\" $2 \"*) printf 'Status: install user installed\\n'; exit 0;; esac\n"
+                "    case \" ${TEST_INSTALLED_PACKAGES:-${TEST_INSTALLED_PACKAGE:-}} \" in *\" $2 \"*) printf 'Status: %s\\n' \"${TEST_IPK_STATUS:-install user installed}\"; exit 0;; esac\n"
                 "    exit 1;;\n"
                 "  list-installed)\n"
                 "    case \" ${TEST_INSTALLED_PACKAGES:-${TEST_INSTALLED_PACKAGE:-}} \" in *\" $2 \"*) printf '%s - %s\\n' \"$2\" \"${TEST_CURRENT_VERSION:-1.5.6-r7}\"; exit 0;; esac\n"
@@ -78,11 +130,20 @@ class RuntimeManagerPackageTests(unittest.TestCase):
                 "  list-upgradable)\n"
                 "    case \" ${TEST_UPDATE_PACKAGES:-} \" in *\" $2 \"*) printf '%s - 1.0\\n' \"$2\";; esac; exit 0;;\n"
                 "  list) if [ -n \"${TEST_CANDIDATE_VERSION:-}\" ]; then printf '%s - %s\\n' \"$2\" \"$TEST_CANDIDATE_VERSION\"; fi; exit 0;;\n"
+                "  compare-versions)\n"
+                "    shift\n"
+                "    \"$TEST_OPKG_COMPARE_HELPER\" \"$@\"\n"
+                "    _rc=$?\n"
+                "    printf '%s rc=%s\\n' \"$*\" \"$_rc\" >> \"$TEST_OPKG_COMPARE_LOG\"\n"
+                "    exit \"$_rc\";;\n"
                 "  install) printf '%s\\n' \"$*\" >> \"${TEST_OPKG_LOG:-/dev/null}\"; exit 0;;\n"
                 "  *) exit 0;;\n"
                 "esac\n"
             )
             opkg.chmod(0o755)
+            compare_helper = bindir / "opkg-version-compare.py"
+            compare_helper.write_text(OPKG_COMPARE_STUB)
+            compare_helper.chmod(0o755)
             if configure_ipk_feed:
                 usign = bindir / "usign"
                 usign.write_text("#!/bin/sh\nprintf 'e58db45ab792599d\\n'\n")
@@ -128,24 +189,47 @@ class RuntimeManagerPackageTests(unittest.TestCase):
                 TEST_INSTALLED_PACKAGES=installed_packages,
                 TEST_UPDATE_PACKAGES=update_packages,
                 TEST_CURRENT_VERSION="1.5.6-r7",
+                TEST_IPK_STATUS=ipk_status,
                 TEST_CANDIDATE_VERSION=available_version,
                 TEST_OPKG_LOG=str(root / "opkg.log"),
+                TEST_OPKG_COMPARE_HELPER=str(compare_helper),
+                TEST_OPKG_COMPARE_LOG=str(root / "opkg-compare.log"),
                 TEST_APK_LOG=str(root / "apk.log"),
                 TEST_APK_ARGS_LOG=str(root / "apk-args.log"),
                 TEST_APK_LIST_INSTALLED="1" if supports_apk_list_installed else "0",
                 PATH=f"{bindir}:{env['PATH']}",
             )
+            if call_function:
+                dispatch = '\ncase "${1:-}" in\n'
+                source = BACKEND.read_text()
+                self.assertEqual(source.count(dispatch), 1)
+                function_backend = root / "function-backend.sh"
+                function_backend.write_text(source.split(dispatch, 1)[0] + "\n")
+                command = [
+                    "/bin/sh",
+                    "-c",
+                    '. "$1"; read_platform; shift; "$@"',
+                    "sh",
+                    str(function_backend),
+                    method,
+                    *args,
+                ]
+            else:
+                command = [str(BACKEND), method, *args]
             result = subprocess.run(
-                [str(BACKEND), method, *args],
+                command,
                 text=True,
                 capture_output=True,
                 env=env,
                 check=False,
             )
-            parsed = json.loads(result.stdout)
+            parsed = {} if call_function else json.loads(result.stdout)
             opkg_log = root / "opkg.log"
             if opkg_log.exists():
                 parsed["_testOpkgLog"] = opkg_log.read_text()
+            compare_log = root / "opkg-compare.log"
+            if compare_log.exists():
+                parsed["_testOpkgCompareLog"] = compare_log.read_text()
             apk_log = root / "apk.log"
             if apk_log.exists():
                 parsed["_testApkLog"] = apk_log.read_text()
@@ -380,6 +464,55 @@ class RuntimeManagerPackageTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(payload["errorCode"], "runtime-not-installed")
         self.assertNotIn("_testOpkgLog", payload)
+
+    def test_ipk_version_functions_use_supported_opkg_operators(self):
+        cases = (
+            ("version_gte", "1.5.6-r8", "1.5.6", ">=", 0),
+            ("version_lt", "1.5.6-r8", "1.5.7", "<<", 0),
+            ("version_gte", "1.5.5", "1.5.6", ">=", 1),
+            ("version_lt", "1.5.7", "1.5.7", "<<", 1),
+        )
+        for function, candidate, other, operator, expected_rc in cases:
+            with self.subTest(function=function, candidate=candidate, other=other):
+                result, payload, _ = self.invoke(
+                    function, candidate, other, call_function=True
+                )
+                self.assertEqual(result.returncode, expected_rc, result.stderr)
+                self.assertEqual(
+                    payload["_testOpkgCompareLog"].strip(),
+                    f"{candidate} {operator} {other} rc={expected_rc}",
+                )
+
+    def test_ipk_package_installed_requires_install_status_field(self):
+        cases = (
+            ("deinstall user installed", False),
+            ("install user installed", True),
+            ("install ok installed", True),
+        )
+        for status, expected_installed in cases:
+            with self.subTest(status=status):
+                result, _, _ = self.invoke(
+                    "package_installed",
+                    "luci-app-performance-manager-all",
+                    installed_package="luci-app-performance-manager-all",
+                    ipk_status=status,
+                    call_function=True,
+                )
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(result.returncode == 0, expected_installed)
+
+    def test_apk_package_installed_behavior_is_unchanged(self):
+        for installed_package, expected_installed in (("rill-runtime", True), ("", False)):
+            with self.subTest(installed_package=installed_package):
+                result, _, _ = self.invoke(
+                    "package_installed",
+                    "rill-runtime",
+                    release="25.12.6",
+                    installed_package=installed_package,
+                    call_function=True,
+                )
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(result.returncode == 0, expected_installed)
 
     def test_unknown_package_is_rejected_before_package_manager(self):
         result, payload, _ = self.invoke("install", "busybox")
