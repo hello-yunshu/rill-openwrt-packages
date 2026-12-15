@@ -112,12 +112,12 @@ def main() -> int:
     parser.add_argument("--connect-timeout", type=int, default=20)
     parser.add_argument("--max-time", type=int, default=900)
     parser.add_argument("--max-size", type=int)
-    parser.add_argument("--http1.1", action="store_true")
+    parser.add_argument("--http1.1", dest="http1", action="store_true")
     parser.add_argument("--label")
     args = parser.parse_args()
     try:
         fetch(args.url, args.output, args.sha256, args.attempts, args.connect_timeout,
-              args.max_time, args.max_size, args.http1_1, args.label)
+              args.max_time, args.max_size, args.http1, args.label)
     except (OSError, RuntimeError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1

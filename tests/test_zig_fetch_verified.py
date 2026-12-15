@@ -4,6 +4,7 @@ These tests exercise the retry/backoff, HTTP/1.1 fallback and digest
 enforcement without touching the network.
 """
 import hashlib
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -108,6 +109,26 @@ class FetchPolicyTests(unittest.TestCase):
             self.fetch(sha256="ABC")
         with self.assertRaisesRegex(ValueError, "attempts"):
             self.fetch(attempts=0)
+
+    def test_cli_maps_the_http11_flag_without_a_broken_attribute(self):
+        calls = {}
+
+        def fake_fetch(url, output, sha256, attempts, connect_timeout, max_time,
+                       max_size, http1, label):
+            calls.update(url=url, http1=http1, sha256=sha256)
+
+        argv = ["fetch_verified.py", "--url", "https://downloads.openwrt.org/x",
+                "--output", str(self.output), "--sha256", self.digest, "--http1.1"]
+        with patch.object(sys, "argv", argv), patch.object(fetch, "fetch", side_effect=fake_fetch):
+            self.assertEqual(fetch.main(), 0)
+        self.assertTrue(calls["http1"])
+        self.assertEqual(calls["sha256"], self.digest)
+
+    def test_cli_reports_failures_as_non_zero(self):
+        argv = ["fetch_verified.py", "--url", "http://insecure.example/x",
+                "--output", str(self.output)]
+        with patch.object(sys, "argv", argv):
+            self.assertEqual(fetch.main(), 1)
 
     def test_curl_command_keeps_tls_and_bounds(self):
         recorded = {}
