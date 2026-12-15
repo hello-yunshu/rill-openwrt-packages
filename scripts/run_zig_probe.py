@@ -48,7 +48,8 @@ def payload_binary(package: Path, pkgtype: str, apk_tool: str, destination: Path
     return binary
 
 
-def run(binary: Path, args: list[str], mode: str, qemu: Path | None, sysroot: Path | None) -> subprocess.CompletedProcess:
+def run(binary: Path, args: list[str], mode: str, qemu: Path | None, sysroot: Path | None,
+        loader: Path | None = None) -> subprocess.CompletedProcess:
     command = [str(binary), *args]
     if mode != "native":
         if qemu is None or not qemu.is_file():
@@ -57,11 +58,17 @@ def run(binary: Path, args: list[str], mode: str, qemu: Path | None, sysroot: Pa
         if sysroot is not None:
             command += ["-L", str(sysroot)]
         command += [str(binary), *args]
+    elif loader is not None:
+        # The runner is glibc but the probe links against the SDK's musl, so it
+        # is started through the very loader it was linked for.
+        if not loader.is_file():
+            raise ValueError("the SDK musl loader is missing")
+        command = [str(loader), "--library-path", str(loader.parent), str(binary), *args]
     return subprocess.run(command, capture_output=True, text=True, timeout=120)
 
 
 def execute(package: Path, arch: str, pkgtype: str, mode: str, qemu: Path | None,
-            sysroot: Path | None, apk_tool: str) -> dict:
+            sysroot: Path | None, apk_tool: str, loader: Path | None = None) -> dict:
     item = identity()
     expected_mode = QEMU.get(arch)
     if expected_mode is None and mode != "native":
@@ -73,12 +80,12 @@ def execute(package: Path, arch: str, pkgtype: str, mode: str, qemu: Path | None
         payload_binary(package, pkgtype, apk_tool, binary)
         binary_sha = hashlib.sha256(binary.read_bytes()).hexdigest()
 
-        version = run(binary, ["--version"], mode, qemu, sysroot)
+        version = run(binary, ["--version"], mode, qemu, sysroot, loader)
         wanted = f"rill-zig-probe {item['version']}\n"
         if version.returncode != 0 or version.stdout != wanted:
             raise ValueError(f"probe --version output mismatch: {version.stdout!r} {version.stderr!r}")
 
-        self_test = run(binary, ["--self-test"], mode, qemu, sysroot)
+        self_test = run(binary, ["--self-test"], mode, qemu, sysroot, loader)
         if self_test.returncode != 0:
             raise ValueError(f"probe --self-test failed: {self_test.stderr!r}")
         try:
@@ -90,23 +97,23 @@ def execute(package: Path, arch: str, pkgtype: str, mode: str, qemu: Path | None
 
         fixture = Path(directory) / "hash-fixture.bin"
         fixture.write_bytes(b"rill-openwrt-zig-probe\n")
-        digest = run(binary, ["--hash", str(fixture)], mode, qemu, sysroot)
+        digest = run(binary, ["--hash", str(fixture)], mode, qemu, sysroot, loader)
         wanted_sha = hashlib.sha256(fixture.read_bytes()).hexdigest()
         if digest.returncode != 0:
             raise ValueError(f"probe --hash failed: {digest.stderr!r}")
         if json.loads(digest.stdout).get("sha256") != wanted_sha:
             raise ValueError("probe --hash reported a wrong digest")
 
-        missing = run(binary, ["--hash", str(Path(directory) / "absent.bin")], mode, qemu, sysroot)
+        missing = run(binary, ["--hash", str(Path(directory) / "absent.bin")], mode, qemu, sysroot, loader)
         if missing.returncode == 0:
             raise ValueError("probe must fail when the requested file cannot be read")
-        unknown = run(binary, ["--not-a-command"], mode, qemu, sysroot)
+        unknown = run(binary, ["--not-a-command"], mode, qemu, sysroot, loader)
         if unknown.returncode == 0:
             raise ValueError("probe must fail on an unknown command")
 
         return {
             "mode": mode,
-            "interpreter": None if qemu is None else qemu.name,
+            "interpreter": loader.name if loader is not None else (None if qemu is None else qemu.name),
             "binarySha256": binary_sha,
             "version": item["version"],
             "selfTest": True,
@@ -124,13 +131,14 @@ def main() -> int:
     parser.add_argument("--architecture", required=True)
     parser.add_argument("--mode", choices=("native", "qemu-aarch64", "qemu-arm"), required=True)
     parser.add_argument("--qemu", type=Path)
+    parser.add_argument("--loader", type=Path)
     parser.add_argument("--sysroot", type=Path)
     parser.add_argument("--apk", default="apk")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         result = execute(args.package, args.architecture, args.pkgtype, args.mode,
-                         args.qemu, args.sysroot, args.apk)
+                         args.qemu, args.sysroot, args.apk, args.loader)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1

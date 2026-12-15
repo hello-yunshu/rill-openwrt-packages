@@ -51,4 +51,10 @@ define Package/@NAME@/install
 	$(INSTALL_DATA) ./files/channel $(1)@MARKER_DIR@/channel
 endef
 
+# Keep the payload byte-stable: OpenWrt's directory strip would rewrite the
+# ELF after compilation and make the packaged bytes differ from an independent
+# rebuild of the same inputs. This probe is an experimental artifact, so the
+# unstripped compiler output is the payload the evidence binds to.
+RSTRIP:=:
+
 $(eval $(call BuildPackage,@NAME@))

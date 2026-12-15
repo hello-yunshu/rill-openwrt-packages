@@ -173,6 +173,8 @@ jobs:
           if [ -n "$qemu" ]; then
             test -x "$qemu"
             qemu_args=(--qemu "$qemu")
+          else
+            qemu_args=(--loader "$toolchain/lib/ld-musl-x86_64.so.1")
           fi
           python3 scripts/run_zig_probe.py \
             --package "$PROBE_PACKAGE" --pkgtype '${{ matrix.pkgtype }}' \
