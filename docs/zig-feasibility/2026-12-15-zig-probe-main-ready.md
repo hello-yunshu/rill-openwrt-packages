@@ -101,19 +101,30 @@
 
 - 不再提供 `zig+wasmtime` 构建 profile：收集器遇到即报错，校验器遇到 `wasmEngine`/`wasm` 即拒绝，
   汇编器遇到引擎身份即拒绝。
-- 原因（可核查）：Cargo 构建的引擎依赖图含未修复 advisory，仓库内无法在不改 upstream pin 的前提下消除；
-  `armv7-musl` 没有已验证的 C API 资产。旧分支的"pulley 字段"不是执行证据。
+- 原因（可核查）：本仓库不持有引擎 Cargo 依赖图的审计证据（RillML 侧依赖图不在本仓审计范围内，
+  旧分支也没有留下可复核的 advisory 名称/版本/影响路径）；公开引擎资产没有已验证的 `armv7-musl`
+  C API 构建，ARM32 无可用引擎。旧分支的"pulley 字段"不是执行证据，不能当作资格依据。
 - `docs/zig-feasibility/probe/wasmtime_probe.zig` 与 `wasmtime_c.zig` 仅作研究输入保留，不参与任何
   CI 构建，也不产生资格结论。
 
-## 8. 未验证项与限制
+## 8. 权限、数据与清理边界
+
+- 只读：不读取任何生产签名 secret；CI 的测试密钥在 `$RUNNER_TEMP` 内临时生成，随 job 销毁。
+- 只写：研究目录 `docs/zig-feasibility/`、`scripts/`、`metadata/zig-toolchain.json`、
+  `metadata/qualification-trust.json`、`.github/workflows/zig-probe.yml`、`tests/`；SDK 解包与
+  `evidence/` 只存在于 runner 临时目录/工作区，不进入仓库。
+- 不触碰：`upstream/`、`vendor/`、`third_party`、`src.lock`/`Cargo.lock`/`go.mod`、正式 recipe、
+  Release/feed/签名字段；不更新下游仓库。
+- 证据保留：GitHub Actions artifact 默认保留期，不是 Release 资产。
+
+## 9. 未验证项与限制
 
 - 本机（Debian trixie sandbox）缺少 `make`/`gcc` 且 apt 镜像不可达，**无法本地执行 SDK 构建**；
   真实 IPK/APK 构建与三架构执行以本 workflow 在 GitHub Actions 的结果为准。
 - Zig 源码已用官方 0.17.1 编译器本地编译并通过 `--version`/`--self-test`/`--hash` 及错误路径检查。
 - 不覆盖：正式 Runtime 的功能资格、Stable feed、Release、下游同步；这些保持原状。
 
-## 9. 历史测量（非本 HEAD 证据）
+## 10. 历史测量（非本 HEAD 证据）
 
 旧分支 `trae/zig-qualification`（`356776c`）记录过纯 Zig 探针 12/12 构建与 193 KB（x86_64）/
 183.8 KB（aarch64）/215 KB（armv7）的体积，以及 Zig+Wasmtime 15.87 MB 的对比。那些数字属于旧产物与

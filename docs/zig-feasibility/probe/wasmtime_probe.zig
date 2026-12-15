@@ -1,8 +1,8 @@
 // Research source for the refused Zig + Wasmtime engine profile.
 //
-// The engine is NOT qualified in this repository: its Cargo dependency graph
-// has unresolved advisories that cannot be fixed without changing the upstream
-// pin, and there is no verified armv7-musl C API asset. Nothing in the
+// The engine is NOT qualified in this repository: this repository holds no
+// audit evidence for the engine's Cargo dependency graph, and the published
+// engine assets do not include a verified armv7-musl C API build. Nothing in the
 // qualification pipeline builds this file, and evidence claiming a WASM
 // capability is rejected by scripts/verify_qualification.py. It is kept only
 // as reproducible research input, so it exits non-zero whenever a step fails

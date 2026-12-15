@@ -18,7 +18,6 @@ is refused outright (see ``engine`` handling).
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import subprocess
@@ -44,9 +43,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SHA1 = re.compile(r"[a-f0-9]{40}")
 SHA256 = re.compile(r"[a-f0-9]{64}")
 ENGINE_REFUSED = (
-    "the Zig + Wasmtime engine profile is not qualified in this repository: its Cargo "
-    "dependency graph carries advisories that cannot be resolved without changing the "
-    "upstream pin, and no verified armv7-musl C API asset exists. Evidence claiming a "
+    "the Zig + Wasmtime engine profile is not qualified in this repository: no audit "
+    "evidence for the engine's Cargo dependency graph is held here, and the published "
+    "engine assets do not include a verified armv7-musl C API build. Evidence claiming a "
     "WASM capability is refused instead of being recorded as a pass"
 )
 

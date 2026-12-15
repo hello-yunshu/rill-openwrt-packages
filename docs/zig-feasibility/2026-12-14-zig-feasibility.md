@@ -108,14 +108,14 @@ zig cc -O2 -DNDEBUG -fno-sanitize=undefined -c conf.c ...
 
 ## 3. 实际验证证据
 
-环境：Debian 13（无 root 包管理、apt 镜像不可达，故 `make`/`gawk`/`qemu-user` 均以解包 .deb 提供）；官方 SDK 24.10.8（x86-64 与 armsr-armv8，sha256 已校验，见 `evidence/measurements.json`）；Zig 0.17.1（PyPI 官方 wheel）。
+环境：Debian 13（无 root 包管理、apt 镜像不可达，故 `make`/`gawk`/`qemu-user` 均以解包 .deb 提供）；官方 SDK 24.10.8（x86-64 与 armsr-armv8，sha256 已校验；当时记录在旧分支的 `evidence/`，本候选未保留）；Zig 0.17.1（PyPI 官方 wheel）。
 
 | # | 实验 | 真实结果 |
 | --- | --- | --- |
 | E1 | `zig build-exe runtime_probe.zig -target x86_64-linux-musl -O ReleaseSmall` | 静态 musl **191,024 B**，本机直接运行，输出正确 SHA-256 |
 | E2 | 加 `--sysroot <SDK toolchain-x86_64_gcc-13.3.0_musl> -dynamic -lc` | **193,344 B**；`PT_INTERP=/lib/ld-musl-x86_64.so.1`、`NEEDED libc.so`、ELF64/x86-64 —— 与资格合同的解释器/机器字段一致；用 SDK 的 musl loader 原生运行通过 |
 | E3 | `-target aarch64-linux-musl` + armsr SDK sysroot | **183,808 B**、`/lib/ld-musl-aarch64.so.1`、`AArch64`；`qemu-aarch64 -L <sysroot>` 运行通过，SHA-256 与 x86_64 结果一致 |
-| E4 | 在真实 SDK 内用 OpenWrt 打包机制产出 IPK（`docs/zig-feasibility/probe/sdk-package.Makefile`） | 产出 `rill-runtime_1.5.6-r0_x86_64.ipk`（**86,326 B**），仓库自带 `inspect_runtime_package.py` **PASS**（见 `evidence/zig-ipk-inspect.json`） |
+| E4 | 在真实 SDK 内用 OpenWrt 打包机制产出 IPK（`docs/zig-feasibility/probe/sdk-package.Makefile`） | 当时产出的是冒用 Stable 名称的 `rill-runtime_1.5.6-r0_x86_64.ipk`（**86,326 B**）；该命名已被本候选废弃，探针改用 `rill-runtime-zig-probe` 独立命名空间 |
 | E5 | Zig + Wasmtime C API（`translate-c` 生成 4,134 行/817 个符号）静态链接 `libwasmtime.a` | x86_64 **15,867,056 B**，`{"component":true}`，解释器正确；aarch64 **12,385,248 B**，qemu 运行同样输出 `component:true` |
 | E6 | 启动开销（同 loader、40-60 次采样） | Rust `--version` 4.7 ms / `diagnostics` 5.2 ms；Zig `--version` **1.3 ms**、哈希一个文件 2.4 ms；Zig+Wasmtime 编译空组件 6.0 ms |
 | E7 | 用 `zig cc` 编 OpenWrt `scripts/config/conf` 并跑通 `make defconfig` | 成功（需 `-O2 -fno-sanitize=undefined`），随后 `make package/rill-runtime/compile` 完成打包 |
