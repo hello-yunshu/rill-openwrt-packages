@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "production": {
+    "configured": false,
+    "keys": [],
+    "notes": [
+      "No production qualification key is provisioned. Until a pinned public key (and its fingerprint) is committed here through a separately reviewed change, every external attestation is rejected: the verifier refuses to treat the publicKey or keySource inside the evidence as a trust root.",
+      "Feed signing keys stay outside the repository; this store only pins qualification attestation keys."
+    ]
+  },
+  "poc": {
+    "notes": [
+      "CI and local runs sign experimental evidence with an ephemeral key generated inside the job and report keySource=local-test. That evidence is always releaseEligible=false and is rejected unless the caller passes --allow-local-test-key."
+    ]
+  },
+  "tools": ["usign", "openssl"]
+}

@@ -15,6 +15,59 @@ import tempfile
 
 LIMIT=128*1024*1024
 
+ARCH_CONTRACT={
+    'x86_64':{'class':2,'machine':62,'loader':'/lib/ld-musl-x86_64.so.1','elfClass':'ELF64','elfMachine':'Advanced Micro Devices X86-64'},
+    'aarch64_generic':{'class':2,'machine':183,'loader':'/lib/ld-musl-aarch64.so.1','elfClass':'ELF64','elfMachine':'AArch64'},
+    'aarch64_cortex-a53':{'class':2,'machine':183,'loader':'/lib/ld-musl-aarch64.so.1','elfClass':'ELF64','elfMachine':'AArch64'},
+    'aarch64_cortex-a72':{'class':2,'machine':183,'loader':'/lib/ld-musl-aarch64.so.1','elfClass':'ELF64','elfMachine':'AArch64'},
+    'aarch64_cortex-a76':{'class':2,'machine':183,'loader':'/lib/ld-musl-aarch64.so.1','elfClass':'ELF64','elfMachine':'AArch64'},
+    'arm_cortex-a7_neon-vfpv4':{'class':1,'machine':40,'loader':'/lib/ld-musl-armhf.so.1','elfClass':'ELF32','elfMachine':'ARM','elfABI':'EABI5 hard-float'},
+}
+
+
+def elf_identity(binary, expected_arch):
+    """Prove the payload ELF class/machine/ABI/loader matches its target."""
+    contract=ARCH_CONTRACT.get(expected_arch)
+    if contract is None:raise ValueError('unsupported ELF target architecture')
+    elf_class=struct.unpack_from('B',binary,4)[0] if len(binary)>=5 else 0
+    if len(binary)<52 or binary[:4]!=b'\x7fELF' or binary[5]!=1 or elf_class!=contract['class']:
+        raise ValueError('ELF class or endianness mismatch')
+    machine=struct.unpack_from('<H',binary,18)[0]
+    if machine!=contract['machine']:raise ValueError('ELF machine mismatch')
+    if elf_class==1:
+        flags=struct.unpack_from('<I',binary,36)[0]
+        # ARM Linux must use EABI version 5 and the hard-float procedure-call
+        # standard selected by OpenWrt's CONFIG_HAS_FPU Rust target mapping.
+        if flags & 0xff000000 != 0x05000000 or not flags & 0x400 or flags & 0x200:
+            raise ValueError('ARM ELF ABI is not EABI5 hard-float')
+        program_offset=struct.unpack_from('<I',binary,28)[0]
+        entry_size,entry_count=struct.unpack_from('<HH',binary,42)
+        minimum_entry_size=32
+    else:
+        program_offset=struct.unpack_from('<Q',binary,32)[0]
+        entry_size,entry_count=struct.unpack_from('<HH',binary,54)
+        minimum_entry_size=56
+    interpreters=[]
+    if entry_size<minimum_entry_size or program_offset+entry_size*entry_count>len(binary):
+        raise ValueError('invalid ELF program header table')
+    for index in range(entry_count):
+        offset=program_offset+index*entry_size
+        if struct.unpack_from('<I',binary,offset)[0]==3:
+            if elf_class==1:
+                start=struct.unpack_from('<I',binary,offset+4)[0]
+                size=struct.unpack_from('<I',binary,offset+16)[0]
+            else:
+                start=struct.unpack_from('<Q',binary,offset+8)[0]
+                size=struct.unpack_from('<Q',binary,offset+32)[0]
+            if size>256 or start+size>len(binary):raise ValueError('invalid ELF interpreter')
+            interpreters.append(binary[start:start+size].rstrip(b'\0').decode())
+    if len(interpreters)!=1 or interpreters[0]!=contract['loader']:
+        raise ValueError('ELF interpreter mismatch')
+    result={'interpreter':interpreters[0],
+        'elfClass':contract['elfClass'],'endianness':'little','elfMachine':contract['elfMachine']}
+    if 'elfABI' in contract:result['elfABI']=contract['elfABI']
+    return result
+
 
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 
@@ -141,55 +194,10 @@ def inspect(path,expected_name,expected_arch,expected_version,tool='apk'):
     if metadata!={'name':expected_name,'version':expected_version,'architecture':expected_arch,'conflicts':expected_conflict}:
         raise ValueError('real package metadata mismatch: '+repr(metadata))
     binary,metadata_files=runtime_payload(payload,expected_name,path.suffix.removeprefix('.'))
-    arch_contract={
-        'x86_64':{'class':2,'machine':62,'loader':'/lib/ld-musl-x86_64.so.1','elfClass':'ELF64','elfMachine':'Advanced Micro Devices X86-64'},
-        'aarch64_generic':{'class':2,'machine':183,'loader':'/lib/ld-musl-aarch64.so.1','elfClass':'ELF64','elfMachine':'AArch64'},
-        'aarch64_cortex-a53':{'class':2,'machine':183,'loader':'/lib/ld-musl-aarch64.so.1','elfClass':'ELF64','elfMachine':'AArch64'},
-        'aarch64_cortex-a72':{'class':2,'machine':183,'loader':'/lib/ld-musl-aarch64.so.1','elfClass':'ELF64','elfMachine':'AArch64'},
-        'aarch64_cortex-a76':{'class':2,'machine':183,'loader':'/lib/ld-musl-aarch64.so.1','elfClass':'ELF64','elfMachine':'AArch64'},
-        'arm_cortex-a7_neon-vfpv4':{'class':1,'machine':40,'loader':'/lib/ld-musl-armhf.so.1','elfClass':'ELF32','elfMachine':'ARM','elfABI':'EABI5 hard-float'},
-    }
-    contract=arch_contract.get(expected_arch)
-    if contract is None:raise ValueError('unsupported ELF target architecture')
-    elf_class=struct.unpack_from('B',binary,4)[0] if len(binary)>=5 else 0
-    if len(binary)<52 or binary[:4]!=b'\x7fELF' or binary[5]!=1 or elf_class!=contract['class']:
-        raise ValueError('ELF class or endianness mismatch')
-    machine=struct.unpack_from('<H',binary,18)[0]
-    if machine!=contract['machine']:raise ValueError('ELF machine mismatch')
-    if elf_class==1:
-        flags=struct.unpack_from('<I',binary,36)[0]
-        # ARM Linux must use EABI version 5 and the hard-float procedure-call
-        # standard selected by OpenWrt's CONFIG_HAS_FPU Rust target mapping.
-        if flags & 0xff000000 != 0x05000000 or not flags & 0x400 or flags & 0x200:
-            raise ValueError('ARM ELF ABI is not EABI5 hard-float')
-        program_offset=struct.unpack_from('<I',binary,28)[0]
-        entry_size,entry_count=struct.unpack_from('<HH',binary,42)
-        minimum_entry_size=32
-    else:
-        program_offset=struct.unpack_from('<Q',binary,32)[0]
-        entry_size,entry_count=struct.unpack_from('<HH',binary,54)
-        minimum_entry_size=56
-    interpreters=[]
-    if entry_size<minimum_entry_size or program_offset+entry_size*entry_count>len(binary):
-        raise ValueError('invalid ELF program header table')
-    for index in range(entry_count):
-        offset=program_offset+index*entry_size
-        if struct.unpack_from('<I',binary,offset)[0]==3:
-            if elf_class==1:
-                start=struct.unpack_from('<I',binary,offset+4)[0]
-                size=struct.unpack_from('<I',binary,offset+16)[0]
-            else:
-                start=struct.unpack_from('<Q',binary,offset+8)[0]
-                size=struct.unpack_from('<Q',binary,offset+32)[0]
-            if size>256 or start+size>len(binary):raise ValueError('invalid ELF interpreter')
-            interpreters.append(binary[start:start+size].rstrip(b'\0').decode())
-    if len(interpreters)!=1 or interpreters[0]!=contract['loader']:
-        raise ValueError('ELF interpreter mismatch')
     result={'artifact':path.name,'sha256':sha(raw),'binary':'/usr/bin/rill-runtime',
-        'binarySha256':sha(binary),'binarySize':len(binary),'interpreter':interpreters[0] if interpreters else None,'packageMetadata':metadata,
+        'binarySha256':sha(binary),'binarySize':len(binary),'packageMetadata':metadata,
         'packageMetadataFiles':metadata_files,
-        'elfClass':contract['elfClass'],'endianness':'little','elfMachine':contract['elfMachine']}
-    if 'elfABI' in contract:result['elfABI']=contract['elfABI']
+        **elf_identity(binary,expected_arch)}
     return result
 
 

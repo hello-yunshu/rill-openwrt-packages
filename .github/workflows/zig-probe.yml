@@ -1,0 +1,307 @@
+name: Experimental Zig probe gate
+
+# This is a research-infrastructure gate, not a release path. It builds the
+# probe package for every registered target with the pinned Zig toolchain and
+# official OpenWrt SDKs, executes the packaged binary, and assembles
+# experimental evidence signed with an ephemeral key generated inside the
+# run. It never reads a production signing secret and never produces anything
+# that release.yml, build_feed_manifest.py or qualified_runtime_artifacts.py
+# would accept as a Stable Runtime qualification.
+
+on:
+  pull_request:
+    paths:
+      - 'docs/zig-feasibility/**'
+      - 'scripts/**'
+      - 'metadata/**'
+      - 'tests/**'
+      - '.github/workflows/zig-probe.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/zig-feasibility/**'
+      - 'scripts/**'
+      - 'metadata/**'
+      - 'tests/**'
+      - '.github/workflows/zig-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rill-zig-probe-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Probe unit and negative tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Run probe and Stable-regression unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p 'test_zig_*.py' -v
+          python3 -m unittest tests.test_runtime_package_inspector tests.test_build_qualification \
+            tests.test_qualification_channels tests.test_qualified_runtime_artifacts \
+            tests.test_target_registry tests.test_signing_contract tests.test_feed
+
+  registry:
+    name: Resolve probe matrix
+    needs: unit
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - id: matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          # One matrix produced from the registry plus the pinned Zig mapping;
+          # the workflow keeps no second target list.
+          matrix=$(python3 scripts/zig_probe_matrix.py)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  matrix:
+    name: Probe ${{ matrix.pkgtype }} ${{ matrix.release_version }} ${{ matrix.package_arch }}
+    needs: registry
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.registry.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install SDK host dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y \
+            build-essential file gawk gettext libncurses-dev libssl-dev python3 rsync unzip wget zstd qemu-user-binfmt qemu-user
+      - name: Install pinned Zig toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIG_URL=$(python3 -c "import json;print(json.load(open('metadata/zig-toolchain.json'))['toolchain']['archives']['x86_64-linux']['url'])")
+          ZIG_SHA=$(python3 -c "import json;print(json.load(open('metadata/zig-toolchain.json'))['toolchain']['archives']['x86_64-linux']['sha256'])")
+          ZIG_VERSION=$(python3 -c "import json;print(json.load(open('metadata/zig-toolchain.json'))['toolchain']['version'])")
+          archive="$RUNNER_TEMP/zig.tar.xz"
+          python3 scripts/fetch_verified.py --url "$ZIG_URL" --sha256 "$ZIG_SHA" \
+            --output "$archive" --label zig-archive --max-time 1800
+          mkdir -p "$RUNNER_TEMP/zig"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/zig" --strip-components=1
+          echo "ZIG=$RUNNER_TEMP/zig/zig" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/zig/zig" version | grep -Fx "$ZIG_VERSION"
+      - name: Resolve and verify official SDK
+        shell: bash
+        env:
+          OPENWRT_TARGET: ${{ matrix.openwrt_target }}
+          OPENWRT_SUBTARGET: ${{ matrix.openwrt_subtarget }}
+          SDK_PREFIX: ${{ matrix.sdk_prefix }}
+        run: |
+          set -euo pipefail
+          base="https://downloads.openwrt.org/releases/${{ matrix.release_version }}/targets/$OPENWRT_TARGET/$OPENWRT_SUBTARGET"
+          python3 scripts/fetch_verified.py --url "$base/sha256sums" \
+            --output "$RUNNER_TEMP/sdk-sha256sums" --max-size 4194304 --label sdk-sha256sums
+          identity=$(python3 scripts/resolve_sdk_identity.py "$RUNNER_TEMP/sdk-sha256sums" --version '${{ matrix.release_version }}' --prefix "$SDK_PREFIX")
+          read -r sdk sdk_sha <<< "$identity"
+          python3 scripts/fetch_verified.py --url "$base/$sdk" --sha256 "$sdk_sha" \
+            --output "$RUNNER_TEMP/$sdk" --label "sdk-$sdk" --max-time 1800
+          mkdir -p "$RUNNER_TEMP/openwrt-sdk"
+          tar --zstd -xf "$RUNNER_TEMP/$sdk" -C "$RUNNER_TEMP/openwrt-sdk"
+          sdkdir=$(find "$RUNNER_TEMP/openwrt-sdk" -maxdepth 1 -type d -name "openwrt-sdk-${{ matrix.release_version }}-${{ matrix.sdk_prefix }}_*" -print -quit)
+          test -n "$sdkdir"
+          echo "SDKDIR=$sdkdir" >> "$GITHUB_ENV"
+          echo "SDK_ARCHIVE_SHA256=$sdk_sha" >> "$GITHUB_ENV"
+      - name: Verify official feed identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SDKDIR"
+          if ! git -C feeds/base rev-parse --verify HEAD >/dev/null 2>&1; then
+            ./scripts/feeds update base
+          fi
+          ./scripts/feeds update packages
+          python3 "$GITHUB_WORKSPACE/scripts/verify_sdk_feeds.py" "$SDKDIR"
+      - name: Build isolated probe package
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$GITHUB_WORKSPACE/evidence/${{ matrix.release_version }}-${{ matrix.openwrt_target }}-${{ matrix.openwrt_subtarget }}-${{ matrix.package_arch }}-${{ matrix.pkgtype }}"
+          mkdir -p "$stage"
+          pkg=$(bash scripts/build_zig_payload.sh \
+            --sdk "$SDKDIR" --zig "$ZIG" \
+            --target '${{ matrix.zig_target }}' \
+            --package-arch '${{ matrix.package_arch }}' \
+            --pkgtype '${{ matrix.pkgtype }}' \
+            --source-dir "$GITHUB_WORKSPACE/docs/zig-feasibility/probe" \
+            --out-dir "$stage")
+          test -f "$pkg"
+          ( cd "$stage" && sha256sum "$(basename "$pkg")" > SHA256SUMS )
+          echo "PROBE_PACKAGE=$pkg" >> "$GITHUB_ENV"
+          echo "STAGE=$stage" >> "$GITHUB_ENV"
+      - name: Execute the packaged probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t toolchains < <(find "$SDKDIR/staging_dir" -maxdepth 1 -type d -name 'toolchain-*')
+          test "${#toolchains[@]}" -eq 1
+          toolchain="${toolchains[0]}"
+          case '${{ matrix.package_arch }}' in
+            x86_64) mode=native; qemu="" ;;
+            aarch64*) mode=qemu-aarch64; qemu=$(command -v qemu-aarch64-static || command -v qemu-aarch64) ;;
+            arm_*) mode=qemu-arm; qemu=$(command -v qemu-arm-static || command -v qemu-arm) ;;
+            *) echo "unsupported probe architecture" >&2; exit 1 ;;
+          esac
+          apk_args=()
+          if [ '${{ matrix.pkgtype }}' = apk ]; then
+            apk_args=(--apk "$SDKDIR/staging_dir/host/bin/apk")
+          fi
+          qemu_args=()
+          if [ -n "$qemu" ]; then
+            test -x "$qemu"
+            qemu_args=(--qemu "$qemu")
+          else
+            qemu_args=(--loader "$toolchain/lib/ld-musl-x86_64.so.1")
+          fi
+          python3 scripts/run_zig_probe.py \
+            --package "$PROBE_PACKAGE" --pkgtype '${{ matrix.pkgtype }}' \
+            --architecture '${{ matrix.package_arch }}' --mode "$mode" \
+            "${qemu_args[@]}" --sysroot "$toolchain" "${apk_args[@]}" \
+            --output "$STAGE/probe-run.json"
+      - name: Collect target record
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk_args=()
+          if [ '${{ matrix.pkgtype }}' = apk ]; then
+            apk_args=(--apk "$SDKDIR/staging_dir/host/bin/apk")
+          fi
+          head_sha=$(git rev-parse HEAD)
+          python3 scripts/collect_target_qualification.py --profile zig \
+            --package "$PROBE_PACKAGE" --channel stable \
+            --openwrt-version '${{ matrix.release_version }}' \
+            --architecture '${{ matrix.package_arch }}' --pkgtype '${{ matrix.pkgtype }}' \
+            --source-dir "$GITHUB_WORKSPACE" --sdk-dir "$SDKDIR" \
+            --sdk-archive-sha256 "$SDK_ARCHIVE_SHA256" \
+            --config-log "$STAGE/defconfig.log" \
+            --zig "$ZIG" --zig-target '${{ matrix.zig_target }}' \
+            --payload-dir "$GITHUB_WORKSPACE/docs/zig-feasibility/probe" \
+            --payload-entry runtime_probe.zig \
+            --package-commit "$head_sha" --checkout "$GITHUB_WORKSPACE" \
+            --workflow .github/workflows/zig-probe.yml \
+            --probe-run "$STAGE/probe-run.json" \
+            --output "$STAGE/target-qualification-zig.json" \
+            "${apk_args[@]}"
+      - name: Upload per-target probe evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: zig-probe-${{ matrix.release_version }}-${{ matrix.openwrt_target }}-${{ matrix.openwrt_subtarget }}-${{ matrix.package_arch }}-${{ matrix.pkgtype }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+
+  aggregate:
+    name: Aggregate experimental evidence
+    needs: [unit, matrix]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: zig-probe-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence
+          merge-multiple: true
+      - name: Check the row set, duplicates and package bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check_zig_probe_rows.py evidence --head "$(git rev-parse HEAD)"
+
+      - name: Fetch the official apk tool for byte re-inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          # SDK host tools are launcher scripts with relative libraries, so a
+          # copied wrapper cannot run. Fetch the same official SDK as the APK
+          # rows, verified by its published digest, and use its host apk tool.
+          if ! command -v zstd >/dev/null; then
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y zstd
+          fi
+          eval "$(python3 scripts/zig_probe_apk_sdk.py --shell)"
+          base="https://downloads.openwrt.org/releases/$release/targets/$target/$subtarget"
+          python3 scripts/fetch_verified.py --url "$base/sha256sums" \
+            --output "$RUNNER_TEMP/apk-sdk-sha256sums" --max-size 4194304 --label apk-sdk-sha256sums
+          identity=$(python3 scripts/resolve_sdk_identity.py "$RUNNER_TEMP/apk-sdk-sha256sums" --version "$release" --prefix "$prefix")
+          read -r sdk sdk_sha <<< "$identity"
+          python3 scripts/fetch_verified.py --url "$base/$sdk" --sha256 "$sdk_sha" \
+            --output "$RUNNER_TEMP/$sdk" --label "apk-sdk-$sdk" --max-time 1800
+          mkdir -p "$RUNNER_TEMP/apk-sdk"
+          tar --zstd -xf "$RUNNER_TEMP/$sdk" -C "$RUNNER_TEMP/apk-sdk" --wildcards 'openwrt-sdk-*/staging_dir/host'
+          apk_tool=$(find "$RUNNER_TEMP/apk-sdk" -path '*/staging_dir/host/bin/apk' -type f -print -quit)
+          test -n "$apk_tool"
+          chmod +x "$apk_tool"
+          "$apk_tool" --version
+          echo "APK_TOOL=$apk_tool" >> "$GITHUB_ENV"
+
+      - name: Generate and sign ephemeral test evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          head_sha=$(git rev-parse HEAD)
+          keys="$RUNNER_TEMP/zprobe-keys"
+          mkdir -p "$keys"
+          # Ephemeral key generated inside this job. No production secret is
+          # read, and the resulting evidence is never release eligible.
+          python3 scripts/sign_qualification.py --generate-local-key "$keys" --tool openssl
+          python3 scripts/build_qualification.py \
+            --records evidence \
+            --package-commit "$head_sha" --checkout "$PWD" \
+            --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --artifacts-dir evidence --apk "$APK_TOOL" \
+            --sign-private-key "$keys/qualification-signing.key" \
+            --sign-public-key "$keys/qualification-signing.pub" \
+            --sign-tool openssl --key-source local-test \
+            --allow-local-test-key \
+            --require-full-matrix --require-rebuild --require-execution \
+            --output "$GITHUB_WORKSPACE/qualification-zig-probe.json"
+          python3 scripts/verify_qualification.py "$GITHUB_WORKSPACE/qualification-zig-probe.json" \
+            --channel stable --package-commit "$head_sha" --checkout "$PWD" \
+            --artifacts-dir evidence --apk "$APK_TOOL" \
+            --allow-local-test-key \
+            --require-full-matrix --require-rebuild --require-execution
+      - name: Record the evidence boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          data = json.load(open('qualification-zig-probe.json'))
+          assert data['schemaVersion'] == 5
+          assert data['releaseEligible'] is False
+          assert data['qualificationState'] == 'experimental-probe'
+          print('experimental evidence only; not a Runtime qualification; not release eligible')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: zig-probe-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            qualification-zig-probe.json
+            evidence/
+          if-no-files-found: error

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "toolchain": {
+    "name": "zig",
+    "version": "0.17.1",
+    "released": "2026-11-02",
+    "upstream": "https://ziglang.org/download/0.17.1/",
+    "archives": {
+      "x86_64-linux": {
+        "url": "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz",
+        "sha256": "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+        "size": 57411036
+      }
+    },
+    "verification": "The archive URL and SHA-256 above are copied from https://ziglang.org/download/index.json; every run re-checks the digest of the downloaded archive and the reported `zig version`."
+  },
+  "targets": {
+    "x86_64-unknown-linux-musl": "x86_64-linux-musl",
+    "aarch64-unknown-linux-musl": "aarch64-linux-musl",
+    "armv7-unknown-linux-musleabihf": "arm-linux-musleabihf"
+  },
+  "scope": {
+    "statement": "This pin exists for the experimental Zig probe profile only. It does not qualify a Zig Runtime and does not replace the Cargo build in package/rill-runtime/Makefile."
+  }
+}

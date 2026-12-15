@@ -71,7 +71,26 @@ def main():
     parser.add_argument('--cargo-audit',default='cargo-audit')
     parser.add_argument('--audit-db',type=Path,default=Path(tempfile.gettempdir())/'rill-rustsec-db')
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--profile',choices=['rust','zig','zig+wasmtime'],default='rust')
+    parser.add_argument('--zig',default='zig')
+    parser.add_argument('--zig-target')
+    parser.add_argument('--payload-dir',type=Path)
+    parser.add_argument('--payload-entry',default='runtime_probe.zig')
+    parser.add_argument('--package-commit')
+    parser.add_argument('--checkout',type=Path)
+    parser.add_argument('--workflow')
+    parser.add_argument('--probe-run',type=Path)
+    parser.add_argument('--engine-source')
+    parser.add_argument('--engine-version')
+    parser.add_argument('--skip-rebuild',action='store_true')
+    parser.add_argument('--allow-missing-feeds',action='store_true')
     args=parser.parse_args()
+    if args.profile!='rust':
+        try:
+            from .collect_zig_qualification import collect
+        except ImportError:
+            from collect_zig_qualification import collect
+        collect(args);return
     targets=[row for row in entries() if row['openwrtVersion']==args.openwrt_version and row['packageArch']==args.architecture and row['pkgtype']==args.pkgtype]
     if len(targets)!=1:raise ValueError('SDK target must resolve uniquely from registry')
     target=targets[0]
