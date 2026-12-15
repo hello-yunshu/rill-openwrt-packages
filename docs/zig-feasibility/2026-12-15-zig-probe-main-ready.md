@@ -117,14 +117,69 @@
   Release/feed/签名字段；不更新下游仓库。
 - 证据保留：GitHub Actions artifact 默认保留期，不是 Release 资产。
 
-## 9. 未验证项与限制
+## 9. 下载可靠性（OW-FINAL-01）
 
-- 本机（Debian trixie sandbox）缺少 `make`/`gcc` 且 apt 镜像不可达，**无法本地执行 SDK 构建**；
-  真实 IPK/APK 构建与三架构执行以本 workflow 在 GitHub Actions 的结果为准。
-- Zig 源码已用官方 0.17.1 编译器本地编译并通过 `--version`/`--self-test`/`--hash` 及错误路径检查。
-- 不覆盖：正式 Runtime 的功能资格、Stable feed、Release、下游同步；这些保持原状。
+`scripts/fetch_verified.py` 是 Zig gate 所有下载的唯一入口（Zig archive、SDK `sha256sums`、
+SDK tarball、aggregate 的 apk SDK）：
 
-## 10. 历史测量（非本 HEAD 证据）
+- 仅接受 `https://`，`--proto =https --tlsv1.2`，不提供关闭 TLS 或跳过校验的开关；
+- 默认 5 次有界尝试，连接超时 20 s，单次总时限 30 min，指数退避 2/4/8/16 s，上限 30 s；
+- curl 92（HTTP/2 `PROTOCOL_ERROR`）后**固定**回退 HTTP/1.1 重试，官方 SHA-256 仍必须匹配；
+- 失败删除 `.part` 残缺文件；只有摘要校验通过后才原子 rename 到目标路径，残缺档不可能被使用；
+- `sha256sums` 本身无预置摘要，改用 `--max-size` 与解析校验（`resolve_sdk_identity.py`）。
+
+负向/边界测试见 `tests/test_zig_fetch_verified.py`（10 项：退避、粘性 HTTP/1.1、摘要不符、
+耗尽、大小上限、CLI 映射等）。
+
+## 10. 最终完整矩阵证据（2026-12-15）
+
+本轮唯一参考 run：**49518414630 / attempt 1**，`packageCommit = 2c009e4ccf890210b005d867abbb415be26ecd6e`，
+GitHub Actions 全部 15 个 job 成功（unit + registry + 12 行 + aggregate）。
+
+| 版本 | 架构 | 格式 | 包大小 SHA256 前缀 | 包内二进制 SHA256 前缀 | 字节数 | 执行 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 24.10.8 | x86_64 | ipk | `59aebc02b2a8` | `4aee6c89902c` | 194,656 | native（SDK musl loader） |
+| 24.10.8 | aarch64_generic | ipk | `9593d1d9107f` | `14e9c459b4c7` | 184,592 | qemu-aarch64 |
+| 24.10.8 | aarch64_cortex-a53 | ipk | `7f7b3aa00e1e` | `14e9c459b4c7` | 184,592 | qemu-aarch64 |
+| 24.10.8 | aarch64_cortex-a72 | ipk | `1f0b8c9f9a21` | `14e9c459b4c7` | 184,592 | qemu-aarch64 |
+| 24.10.8 | aarch64_cortex-a76 | ipk | `169645bdf76f` | `14e9c459b4c7` | 184,592 | qemu-aarch64 |
+| 24.10.8 | arm_cortex-a7_neon-vfpv4 | ipk | `47129a2409a0` | `5c1f190b1c46` | 216,068 | qemu-arm |
+| 25.12.6 | x86_64 | apk | `6a1bc3e07f60` | `4aee6c89902c` | 194,656 | native（SDK musl loader） |
+| 25.12.6 | aarch64_generic | apk | `0cb26d299239` | `14e9c459b4c7` | 184,592 | qemu-aarch64 |
+| 25.12.6 | aarch64_cortex-a53 | apk | `2710f908593f` | `14e9c459b4c7` | 184,592 | qemu-aarch64 |
+| 25.12.6 | aarch64_cortex-a72 | apk | `7f2f8acdb37d` | `14e9c459b4c7` | 184,592 | qemu-aarch64 |
+| 25.12.6 | aarch64_cortex-a76 | apk | `301b798380fe` | `14e9c459b4c7` | 184,592 | qemu-aarch64 |
+| 25.12.6 | arm_cortex-a7_neon-vfpv4 | apk | `51d000a110b4` | `5c1f190b1c46` | 216,068 | qemu-arm |
+
+聚合结果（`build_qualification.py` 在 aggregate job 内执行并自校验，随后独立
+`verify_qualification.py` 再校验一次）：
+
+- `schemaVersion=5`、`evidenceKind=zig-probe`、`qualificationState=experimental-probe`、
+  `releaseEligible=false`、`matrix.scope=full`、12/12 行来自同一 commit/run/attempt；
+- `check_zig_probe_rows.py` 先校验 12 行唯一、每行恰好一个包与一个 record、包名与 registry 一致；
+- `--require-full-matrix --require-rebuild --require-execution --artifacts-dir evidence --apk <官方 SDK apk>`
+  全部生效：每行两次独立缓存重建与包内二进制逐字节一致；每行从包内取出的二进制真实执行，
+  `--version`/`--self-test`/`--hash` 通过且错误路径非零退出；
+- 签名：`openssl` Ed25519，`keySource=local-test`（job 内临时密钥，run 结束即销毁），
+  公钥指纹 `1d0bc37c202bafe67f5cba623dda5c6b644e6448ae599e3c64eb98fbaa5e29b3`；
+- 构建输入身份：Zig 0.17.1、archive `3581863e…`、`build-params.json` `1d7e46d4…`、
+  SDK archive 每行独立摘要、base feed `0b795ce7…`（v24.10.8）、packages feed `23abaa6f…`；
+- artifact：`zig-probe-evidence-49518414630-1`（85 文件，约 1.2 MB），位于该 run 页面。
+
+下载策略修复（`fetch_verified.py`）发生在本 run 之前的提交；本文件所在提交只改文档，
+构建输入与上述 run 相同，因此引用同一证据并在此注明 SHA 映射。该 run 的 Stable 回归
+（OpenWrt package qualification）同一 HEAD 亦为 12/12 通过。
+
+## 11. 未验证项与限制
+
+- 本机（Debian sandbox）缺少 `make`/`gcc` 且 apt 镜像不可达，**无法本地执行 SDK 构建**；
+  真实 IPK/APK 构建与三架构执行以 GitHub Actions 的结果为准。
+- Zig 源码已用官方 0.17.1 编译器本地编译并通过 `--version`/`--self-test`/`--hash` 及错误路径检查；
+  本地交叉编译产物的 ELF 与 CI 产物一致（aarch64 `14e9c459…`）。
+- 不覆盖：正式 Runtime 的功能资格、Stable feed、Release、下游同步；这些保持原状。本文件不宣称
+  READY；合并资格由 PR 必要检查与用户审计判定。
+
+## 12. 历史测量（非本 HEAD 证据）
 
 旧分支 `trae/zig-qualification`（`356776c`）记录过纯 Zig 探针 12/12 构建与 193 KB（x86_64）/
 183.8 KB（aarch64）/215 KB（armv7）的体积，以及 Zig+Wasmtime 15.87 MB 的对比。那些数字属于旧产物与
