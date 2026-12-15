@@ -8,26 +8,28 @@
 # version namespace.
 #
 # Usage: build_zig_payload.sh --sdk DIR --zig PATH --target TRIPLE \
-#          --package-arch ARCH --source-dir DIR --out-dir DIR [--engine-lib FILE]
+#          --package-arch ARCH --pkgtype ipk|apk --source-dir DIR --out-dir DIR \
+#          [--engine-lib FILE]
 #
 # Prints exactly one line on stdout: the absolute path of the built package.
 # Everything else (make output, defconfig) is written under the output
 # directory so callers can archive it as evidence.
 set -euo pipefail
-sdk=""; zig=""; target=""; source_dir=""; out_dir=""; package_arch=""; engine_lib=""
+sdk=""; zig=""; target=""; source_dir=""; out_dir=""; package_arch=""; pkgtype=""; engine_lib=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --sdk) sdk="$2"; shift 2 ;;
     --zig) zig="$2"; shift 2 ;;
     --target) target="$2"; shift 2 ;;
     --package-arch) package_arch="$2"; shift 2 ;;
+    --pkgtype) pkgtype="$2"; shift 2 ;;
     --source-dir) source_dir="$2"; shift 2 ;;
     --out-dir) out_dir="$2"; shift 2 ;;
     --engine-lib) engine_lib="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-for value in sdk zig target source_dir out_dir package_arch; do
+for value in sdk zig target source_dir out_dir package_arch pkgtype; do
   test -n "${!value}" || { echo "missing --${value//_/-}" >&2; exit 2; }
 done
 
@@ -59,20 +61,19 @@ name=$(python3 -c 'import json,sys;print(json.loads(sys.argv[1])["name"])' "$ide
 entry=$(python3 -c 'import json,sys;print(json.loads(sys.argv[1])["entry"])' "$identity_json")
 binary=$(python3 -c 'import json,sys;print(json.loads(sys.argv[1])["binary"])' "$identity_json")
 
-pkgtype=$(python3 - "$repo" "$package_arch" <<'PY'
+case "$pkgtype" in
+  ipk|apk) ;;
+  *) echo "--pkgtype must be ipk or apk" >&2; exit 2 ;;
+esac
+python3 - "$repo" "$package_arch" "$pkgtype" <<'PYCHECK'
 import json, sys
 from pathlib import Path
-repo, arch = Path(sys.argv[1]), sys.argv[2]
+repo, arch, kind = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 rows = [row for row in json.loads((repo / "metadata/openwrt-targets.json").read_text())["targets"]
-        if row["packageArch"] == arch]
+        if row["packageArch"] == arch and row["pkgtype"] == kind]
 if not rows:
-    raise SystemExit(f"{arch} is not in the target registry")
-kinds = {row["pkgtype"] for row in rows}
-if len(kinds) != 1:
-    raise SystemExit(f"{arch} maps to more than one package type")
-print(kinds.pop())
-PY
-)
+    raise SystemExit(f"{arch}/{kind} is not in the target registry")
+PYCHECK
 
 # The formal recipe must not be touched by an experimental build.
 formal_recipe="$sdk/package/rill-runtime/Makefile"

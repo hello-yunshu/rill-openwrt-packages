@@ -145,6 +145,7 @@ jobs:
             --sdk "$SDKDIR" --zig "$ZIG" \
             --target '${{ matrix.zig_target }}' \
             --package-arch '${{ matrix.package_arch }}' \
+            --pkgtype '${{ matrix.pkgtype }}' \
             --source-dir "$GITHUB_WORKSPACE/docs/zig-feasibility/probe" \
             --out-dir "$stage")
           test -f "$pkg"
