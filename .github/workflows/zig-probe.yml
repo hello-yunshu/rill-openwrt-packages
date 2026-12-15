@@ -246,6 +246,8 @@ jobs:
           mkdir -p "$keys"
           apk_tool=$(find evidence -type f -name apk | sort | head -n 1)
           test -n "$apk_tool"
+          # Artifact archives do not preserve the executable bit.
+          chmod +x "$apk_tool"
           apk_sha=$(sha256sum "$apk_tool" | cut -d' ' -f1)
           while read -r tool; do
             test "$(sha256sum "$tool" | cut -d' ' -f1)" = "$apk_sha" || {
