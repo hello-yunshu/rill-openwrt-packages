@@ -8,9 +8,9 @@ The only current package channel is Stable `rill-runtime`, which installs `/usr/
 
 | Field | Value |
 | --- | --- |
-| Upstream Runtime version | `1.5.6` |
-| Pinned upstream commit | `838dc76ef2eebe9707bf1bf46a4067f1fc115497` |
-| OpenWrt package version | `1.5.6-r12` |
+| Upstream Runtime version | `1.9.0` |
+| Pinned upstream commit | `b870180477371b887e5a209e8270a9d3b642b351` |
+| OpenWrt package version | `1.9.0-r1` |
 | Rust toolchain | `1.96.0` |
 
 Older devices may still have the retired `rill-runtime-preview` package installed. It shares the Runtime binary path and conflicts with `rill-runtime`; the Runtime manager detects it as a legacy migration state. New qualification, feed, and Release artifacts contain only `rill-runtime`.
