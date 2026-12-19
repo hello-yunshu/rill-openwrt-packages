@@ -20,15 +20,15 @@
 | Stable 包名 | <code>rill-runtime</code> |
 | 安装路径 | <code>/usr/bin/rill-runtime</code> |
 | 上游来源 | RillML upstream main 的 immutable commit |
-| 当前来源版本 | <code>1.9.0</code> |
-| 当前上游 commit | <code>14fabff667a5ede828ccdf4aedc0353dd300ce59</code> |
-| 当前包版本 | <code>1.9.0-r1</code> |
+| 当前来源版本 | <code>1.10.0</code> |
+| 当前上游 commit | <code>9dc3dabb75883d13185e70b8f05d2a22b2c7b5fc</code> |
+| 当前包版本 | <code>1.10.0-r1</code> |
 | 包许可证 | MIT |
 | 包维护者 | Rill OpenWrt Packages maintainers |
 | 分发 Release | [rill-runtime releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases) |
 
 当前只发布一个 canonical Stable 包 <code>rill-runtime</code>。它固定到上游 main commit
-<code>14fabff667a5ede828ccdf4aedc0353dd300ce59</code>，使用 Rust 1.96.0 构建。
+<code>9dc3dabb75883d13185e70b8f05d2a22b2c7b5fc</code>，使用 Rust 1.96.0 构建。
 旧设备上可能仍安装有历史 <code>rill-runtime-preview</code>；manager 会识别该包作为迁移状态。
 新资格、feed 和 Release 均只包含 <code>rill-runtime</code>。
 
@@ -88,7 +88,7 @@ APK 示例：
 
     apk add rill-runtime
 
-生成的 IPK 文件名形如 `rill-runtime_1.9.0-8_x86_64.ipk`；Release 资产使用目标限定名。安装后可检查：
+生成的 IPK 文件名形如 `rill-runtime_1.10.0-1_x86_64.ipk`；Release 资产使用目标限定名。安装后可检查：
 
     /usr/bin/rill-runtime --version
 
@@ -247,7 +247,7 @@ package 更广泛 OpenWrt/Rust 架构能力的收窄。
 ## 相关链接
 
 - [RillML 上游仓库](https://github.com/hello-yunshu/rill-ml)
-- [RillML v1.9.0 Stable release](https://github.com/hello-yunshu/rill-ml/releases/tag/v1.9.0)
+- [RillML v1.10.0 Stable release](https://github.com/hello-yunshu/rill-ml/releases/tag/v1.10.0)
 - [OpenWrt SDK](https://openwrt.org/docs/guide-developer/toolchain/install-buildsystem)
 - [Actions qualification](https://github.com/hello-yunshu/rill-openwrt-packages/actions/workflows/qualify.yml)
 - [English README](README.en.md)

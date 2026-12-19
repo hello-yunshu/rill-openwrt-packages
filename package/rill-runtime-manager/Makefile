@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rill-runtime-manager
 include $(PKG_MAKEFILE_DIR)package-version.mk
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Rill OpenWrt Packages maintainers
 include $(INCLUDE_DIR)/package.mk
