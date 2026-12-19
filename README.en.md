@@ -23,11 +23,20 @@ Build with a matching OpenWrt SDK and Rust feed:
 
     ./scripts/feeds update packages
     ./scripts/feeds install rust
+    cp /path/to/rill-openwrt-packages/VERSION VERSION
+    cp /path/to/rill-openwrt-packages/package-version.mk package-version.mk
     cp -a /path/to/rill-openwrt-packages/package/rill-runtime package/rill-runtime
-    cp /path/to/rill-openwrt-packages/VERSION package/rill-runtime/VERSION
+    cp -a /path/to/rill-openwrt-packages/package/rill-runtime-manager package/rill-runtime-manager
     echo 'CONFIG_PACKAGE_rill-runtime=y' >> .config
+    echo 'CONFIG_PACKAGE_rill-runtime-manager=y' >> .config
     make defconfig
     make package/rill-runtime/compile V=s
+    make package/rill-runtime-manager/compile V=s
+
+The `VERSION` and `package-version.mk` entries inside both package directories are
+relative symlinks into the SDK root. Copy the repository root `VERSION` and
+`package-version.mk` into the SDK root first as shown above; otherwise the
+`include $(PKG_MAKEFILE_DIR)package-version.mk` rule fails on a dangling link.
 
 Runtime takes its version from the repository root `VERSION`. The manager
 uses `package/rill-runtime-manager/VERSION` for its independent version.

@@ -63,11 +63,19 @@ arm_cortex-a7_neon-vfpv4，不能从存在 Rust target 或能够交叉编译推�
 
     ./scripts/feeds update packages
     ./scripts/feeds install rust
+    cp /path/to/rill-openwrt-packages/VERSION VERSION
+    cp /path/to/rill-openwrt-packages/package-version.mk package-version.mk
     cp -a /path/to/rill-openwrt-packages/package/rill-runtime package/rill-runtime
-    cp /path/to/rill-openwrt-packages/VERSION package/rill-runtime/VERSION
+    cp -a /path/to/rill-openwrt-packages/package/rill-runtime-manager package/rill-runtime-manager
     echo 'CONFIG_PACKAGE_rill-runtime=y' >> .config
+    echo 'CONFIG_PACKAGE_rill-runtime-manager=y' >> .config
     make defconfig
     make package/rill-runtime/compile V=s
+    make package/rill-runtime-manager/compile V=s
+
+两个包目录里的 `VERSION` / `package-version.mk` 是指向 SDK 根目录的相对符号链接，
+因此必须先按上面步骤把仓库根目录的 `VERSION` 与 `package-version.mk` 复制到 SDK 根目录，
+否则 `include $(PKG_MAKEFILE_DIR)package-version.mk` 会因悬空链接而失败。
 
 仓库根目录的 `VERSION` 管理 Runtime 版本。管理器独立发布版本，由
 `package/rill-runtime-manager/VERSION` 管理。两者的 OpenWrt 包修订号仍由各自的

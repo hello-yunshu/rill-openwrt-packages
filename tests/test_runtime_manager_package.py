@@ -75,7 +75,10 @@ class RuntimeManagerPackageTests(unittest.TestCase):
                 "    case \" ${TEST_INSTALLED_PACKAGES:-${TEST_INSTALLED_PACKAGE:-}} \" in *\" $2 \"*) printf '%s - %s\\n' \"$2\" \"${TEST_CURRENT_VERSION:-1.5.6-r7}\"; exit 0;; esac\n"
                 "    exit 0;;\n"
                 "  list-upgradable)\n"
-                "    case \" ${TEST_UPDATE_PACKAGES:-} \" in *\" $2 \"*) printf '%s - 1.0\\n' \"$2\";; esac; exit 0;;\n"
+                "    printf '%s\\n' \"list-upgradable ${2:-}\" >> \"${TEST_OPKG_LOG:-/dev/null}\"\n"
+                "    for p in ${TEST_UPDATE_PACKAGES:-}; do\n"
+                "      if [ -z \"${2:-}\" ] || [ \"$2\" = \"$p\" ]; then printf '%s - 1.0\\n' \"$p\"; fi\n"
+                "    done; exit 0;;\n"
                 "  list) if [ -n \"${TEST_CANDIDATE_VERSION:-}\" ]; then printf '%s - %s\\n' \"$2\" \"$TEST_CANDIDATE_VERSION\"; fi; exit 0;;\n"
                 "  install) printf '%s\\n' \"$*\" >> \"${TEST_OPKG_LOG:-/dev/null}\"; exit 0;;\n"
                 "  *) exit 0;;\n"
@@ -125,8 +128,8 @@ class RuntimeManagerPackageTests(unittest.TestCase):
                     "    elif [ \"$2\" = -a ] && [ -n \"${TEST_CANDIDATE_VERSION:-}\" ]; then\n"
                     "      printf '%s-%s x86_64 {test} (MIT)\\n' \"$3\" \"$TEST_CANDIDATE_VERSION\"\n"
                     "    fi; exit 0;;\n"
-                    "  add|upgrade) printf '%s\\n' \"$*\" >> \"${TEST_APK_LOG:-/dev/null}\"; exit 0;;\n"
-                    "  update|fix) exit 0;;\n"
+                    "  add|upgrade|fix) printf '%s\\n' \"$*\" >> \"${TEST_APK_LOG:-/dev/null}\"; exit 0;;\n"
+                    "  update) exit 0;;\n"
                     "  version) [ \"$2\" = -t ] && { [ \"$3\" = \"$4\" ] && echo '=' || echo '>'; }; exit 0;;\n"
                     "  *) exit 0;;\n"
                     "esac\n"
@@ -370,6 +373,114 @@ class RuntimeManagerPackageTests(unittest.TestCase):
         result, payload, _ = self.invoke("install", "busybox")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(payload["errorCode"], "package-not-allowed")
+
+    def test_status_offers_repair_when_stable_runtime_binary_is_missing(self):
+        result, payload, _ = self.invoke(
+            "status",
+            configure_ipk_feed=True,
+            key_filename="e58db45ab792599d",
+            installed_package="rill-runtime",
+            runtime_binary_exists=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(payload["channel"], "stable")
+        self.assertEqual(payload["errorCode"], "runtime-binary-missing")
+        self.assertTrue(payload["repairAvailable"])
+
+    def test_repair_reinstalls_same_stable_runtime_on_ipk_and_apk(self):
+        result, payload, _ = self.invoke(
+            "repair",
+            "rill-runtime",
+            configure_ipk_feed=True,
+            key_filename="e58db45ab792599d",
+            installed_package="rill-runtime",
+            runtime_binary_exists=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(payload["message"], "Runtime package repaired.")
+        self.assertIn(
+            "install --force-reinstall rill-runtime=1.5.6-r7",
+            payload["_testOpkgLog"],
+        )
+
+        apk_result, apk_payload, _ = self.invoke(
+            "repair",
+            "rill-runtime",
+            release="25.12.6",
+            installed_package="rill-runtime",
+            runtime_binary_exists=False,
+        )
+        self.assertEqual(apk_result.returncode, 0, apk_result.stderr)
+        self.assertIn("fix rill-runtime", apk_payload["_testApkLog"])
+
+    def test_repair_requires_installed_stable_runtime_and_rejects_consumers(self):
+        missing, payload, _ = self.invoke(
+            "repair",
+            "rill-runtime",
+            configure_ipk_feed=True,
+            key_filename="e58db45ab792599d",
+        )
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertEqual(payload["errorCode"], "runtime-not-installed")
+        self.assertNotIn("_testOpkgLog", payload)
+
+        consumer, payload, _ = self.invoke(
+            "repair",
+            "luci-app-performance-manager-all",
+            configure_ipk_feed=True,
+            key_filename="e58db45ab792599d",
+            installed_packages="rill-runtime luci-app-performance-manager-all",
+            runtime_binary_exists=True,
+        )
+        self.assertNotEqual(consumer.returncode, 0)
+        self.assertEqual(payload["errorCode"], "package-action-not-supported")
+
+    def test_refresh_reports_consumer_compatibility_not_package_installed(self):
+        clean, clean_payload, _ = self.invoke(
+            "refresh",
+            configure_ipk_feed=True,
+            key_filename="e58db45ab792599d",
+            installed_package="rill-runtime",
+            runtime_binary_exists=True,
+        )
+        self.assertEqual(clean.returncode, 0, clean.stderr)
+        self.assertTrue(clean_payload["compatible"])
+        self.assertEqual(clean_payload["errorCode"], "")
+
+        incompatible, payload, _ = self.invoke(
+            "refresh",
+            configure_ipk_feed=True,
+            key_filename="e58db45ab792599d",
+            installed_packages="rill-runtime luci-app-cloudflare-ip",
+            runtime_binary_exists=True,
+        )
+        self.assertEqual(incompatible.returncode, 0, incompatible.stderr)
+        self.assertFalse(payload["compatible"])
+        self.assertEqual(payload["errorCode"], "consumer-compatibility-unknown")
+
+    def test_ipk_upgradable_query_is_cached_per_status(self):
+        result, payload, _ = self.invoke(
+            "status",
+            configure_ipk_feed=True,
+            key_filename="e58db45ab792599d",
+            installed_packages=(
+                "rill-runtime luci-app-cloudflare-ip luci-app-performance-manager-all"
+            ),
+            update_packages=(
+                "rill-runtime luci-app-cloudflare-ip luci-app-performance-manager-all"
+            ),
+            runtime_binary_exists=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(payload["runtimeUpdateAvailable"])
+        self.assertTrue(payload["cfiUpdateAvailable"])
+        self.assertTrue(payload["pmUpdateAvailable"])
+        queries = [
+            line
+            for line in payload["_testOpkgLog"].splitlines()
+            if line.startswith("list-upgradable")
+        ]
+        self.assertEqual(queries, ["list-upgradable "])
 
     def test_runtime_is_not_supported_on_helper_only_architecture(self):
         result, payload, _ = self.invoke("status", arch="mipsel_24kc")
