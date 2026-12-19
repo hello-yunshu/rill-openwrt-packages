@@ -169,23 +169,32 @@ runtime_channel() {
 _riu_dump=''
 _riu_loaded=false
 
-apk_upgradable_load() {
+package_manager_upgradable_load() {
 	[ "$_riu_loaded" = true ] && return 0
 	_riu_loaded=true
-	_riu_dump="$(apk list -u 2>/dev/null)"
+	case "$RILL_PKGTYPE" in
+		apk) _riu_dump="$(apk list -u 2>/dev/null)" ;;
+		ipk) _riu_dump="$(opkg list-upgradable 2>/dev/null)" ;;
+		*) _riu_dump='' ;;
+	esac
 }
 
 package_update_available() {
 	_pua_package="$1"
-	if [ "$RILL_PKGTYPE" = apk ]; then
-		apk_upgradable_load
-		# Rows are "<name>-<version> <arch> ... [upgradable from: <old>]".  A
-		# version always starts with a digit, so anchoring on "<name>-<digit>"
-		# cannot confuse a shorter name with a longer package.
-		printf '%s\n' "$_riu_dump" | grep -q "^${_pua_package}-[0-9].*\[upgradable from:"
-	else
-		opkg list-upgradable "$_pua_package" 2>/dev/null | grep -q "^$_pua_package "
-	fi
+	case "$RILL_PKGTYPE" in
+		apk)
+			package_manager_upgradable_load
+			# Rows are "<name>-<version> <arch> ... [upgradable from: <old>]".  A
+			# version always starts with a digit, so anchoring on "<name>-<digit>"
+			# cannot confuse a shorter name with a longer package.
+			printf '%s\n' "$_riu_dump" | grep -q "^${_pua_package}-[0-9].*\[upgradable from:"
+			;;
+		ipk)
+			package_manager_upgradable_load
+			printf '%s\n' "$_riu_dump" | grep -q "^${_pua_package} "
+			;;
+		*) return 1 ;;
+	esac
 }
 
 runtime_update_available() {
@@ -330,6 +339,13 @@ consumer_manifests_compatible() {
 	return 0
 }
 
+runtime_compatible_state() {
+	if [ "$(runtime_channel)" = stable ] && [ -x "$(path "$RILL_RUNTIME_PATH")" ]; then
+		consumer_manifests_compatible "$(package_version "$RILL_RUNTIME_PACKAGE")" && printf true && return 0
+	fi
+	printf false
+}
+
 version_gte() {
 	_vg_candidate="$1"
 	_vg_minimum="$2"
@@ -438,6 +454,7 @@ status() {
 		else
 			_s_error=runtime-binary-missing
 			_s_message='Stable Runtime package is installed but its binary is missing.'
+			RILL_REPAIR_AVAILABLE=true
 		fi
 		if [ "$_s_feed" = true ] && runtime_update_available; then _s_update=true; fi
 	elif [ "$_s_channel" = legacy-preview ] && package_installed "$RILL_LEGACY_PREVIEW_PACKAGE"; then
@@ -488,8 +505,25 @@ do_refresh() {
 	lock_acquire || { emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false true package-manager-busy 'Another Runtime package operation is running.' true; return 1; }
 	trap lock_release EXIT HUP INT TERM
 	if feed_update >/dev/null 2>&1; then
+		_refresh_compatible=false
+		_refresh_error=''
+		_refresh_message='Package indexes refreshed from the configured Yun feed.'
+		_rch="$(runtime_channel)"
+		if [ "$_rch" = stable ] && [ -x "$(path "$RILL_RUNTIME_PATH")" ]; then
+			consumer_manifests_compatible "$(package_version "$RILL_RUNTIME_PACKAGE")"
+			_rc_rc=$?
+			if [ "$_rc_rc" = 0 ]; then
+				_refresh_compatible=true
+			elif [ "$_rc_rc" = 2 ]; then
+				_refresh_error=consumer-compatibility-unknown
+				_refresh_message='An installed consumer has no valid Runtime compatibility manifest.'
+			else
+				_refresh_error=consumer-runtime-incompatible
+				_refresh_message='The installed Runtime is outside an installed consumer compatibility range.'
+			fi
+		fi
 		trap - EXIT HUP INT TERM; lock_release
-		emit true "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$(runtime_channel)" "$(package_version "$RILL_RUNTIME_PACKAGE")" "$(package_installed "$RILL_RUNTIME_PACKAGE" && echo true || echo false)" "$(runtime_update_available && echo true || echo false)" false '' 'Package indexes refreshed from the configured Yun feed.' true
+		emit true "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" "$(package_version "$RILL_RUNTIME_PACKAGE")" "$_refresh_compatible" "$(runtime_update_available && echo true || echo false)" false "$_refresh_error" "$_refresh_message" true
 	else
 		trap - EXIT HUP INT TERM; lock_release
 		emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false "$(runtime_channel)" '' false false false feed-refresh-failed 'The package manager could not refresh the configured signed feed.' true
@@ -505,9 +539,11 @@ do_package_action() {
 		*) emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false package-not-allowed 'This package is not in the management allowlist.' false; return 1 ;;
 	esac
 	read_platform
-	case "$_action" in install|update) ;; uninstall)
+	case "$_action" in install|update) ;; repair)
+		[ "$_package" = "$RILL_RUNTIME_PACKAGE" ] || { emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false package-action-not-supported 'Only the shared Runtime package can be repaired.' false; return 1; }
+		;; uninstall)
 		[ "$_package" = "$RILL_RUNTIME_PACKAGE" ] || { emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false package-action-not-supported 'Only the shared Runtime package can be uninstalled.' false; return 1; }
-		;; *) emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false "$(runtime_channel)" '' false false false package-action-not-supported 'Only install, update, and uninstall are supported.' false; return 1 ;; esac
+		;; *) emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false "$(runtime_channel)" '' false false false package-action-not-supported 'Only install, repair, update, and uninstall are supported.' false; return 1 ;; esac
 	if [ -z "$RILL_PKGTYPE" ] || { [ "$RILL_PKGTYPE" = apk ] && ! command -v apk >/dev/null 2>&1; } || { [ "$RILL_PKGTYPE" = ipk ] && ! command -v opkg >/dev/null 2>&1; }; then
 		emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false unsupported-release 'The selected OpenWrt release or package manager is unsupported.' false
 		return 1
@@ -552,8 +588,8 @@ do_package_action() {
 		emit false true "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false unknown '' false false false unknown-runtime-owner 'A Runtime binary exists without a recognized package owner.' false
 		return 1
 	fi
-	if [ "$_rch" = stable ] && [ ! -x "$(path "$RILL_RUNTIME_PATH")" ]; then
-		emit false true "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" true stable "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false runtime-repair-required 'Stable Runtime package is installed but its binary is missing; repair it with the system package manager before managing consumers.' false
+	if [ "$_action" != repair ] && [ "$_rch" = stable ] && [ ! -x "$(path "$RILL_RUNTIME_PATH")" ]; then
+		emit false true "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" true stable "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false runtime-repair-required 'Stable Runtime package is installed but its binary is missing; repair it before managing consumers.' false
 		return 1
 	fi
 	RILL_RUNTIME_PIN=''
@@ -576,12 +612,33 @@ do_package_action() {
 		emit false true "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false feed-refresh-failed 'The package manager could not refresh the configured signed feed.' true
 		return 1
 	fi
+	if [ "$_action" = repair ]; then
+		_repair_version="$(package_version "$RILL_RUNTIME_PACKAGE")"
+		if [ "$_rch" != stable ] || [ -z "$_repair_version" ]; then
+			trap - EXIT HUP INT TERM; lock_release
+			emit false true "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" '' false false false runtime-not-installed 'Stable Runtime package is not installed; nothing to repair.' true
+			return 1
+		fi
+		_action_rc=1
+		case "$RILL_PKGTYPE" in
+			apk) apk fix "$RILL_RUNTIME_PACKAGE" >/dev/null 2>&1; _action_rc=$? ;;
+			ipk) opkg install --force-reinstall "$RILL_RUNTIME_PACKAGE=$_repair_version" >/dev/null 2>&1; _action_rc=$? ;;
+		esac
+		trap - EXIT HUP INT TERM; lock_release
+		if [ "$_action_rc" = 0 ]; then
+			emit true "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$(runtime_channel)" "$(package_version "$RILL_RUNTIME_PACKAGE")" "$(runtime_compatible_state)" "$(runtime_update_available && echo true || echo false)" false '' 'Runtime package repaired.' true
+		else
+			emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$(runtime_channel)" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false package-manager-failed 'The package manager rejected the repair; check its logs and feed state.' true
+			return 1
+		fi
+		return 0
+	fi
 	if [ "$_package" = "$RILL_RUNTIME_PACKAGE" ]; then
 		_cv="$(candidate_version "$RILL_RUNTIME_PACKAGE" "$_action")"
 		if [ -z "$_cv" ]; then
 			if [ "$_action" = update ] && package_installed "$RILL_RUNTIME_PACKAGE"; then
 				trap - EXIT HUP INT TERM; lock_release
-				emit true true "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" true stable "$(package_version "$RILL_RUNTIME_PACKAGE")" true false false '' 'Stable Runtime is already up to date.' true
+				emit true true "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" true stable "$(package_version "$RILL_RUNTIME_PACKAGE")" "$(runtime_compatible_state)" false false '' 'Stable Runtime is already up to date.' true
 				return 0
 			fi
 			trap - EXIT HUP INT TERM; lock_release
@@ -600,17 +657,16 @@ do_package_action() {
 			return 1
 		fi
 	fi
+	_action_rc=1
 	case "$_action:$RILL_PKGTYPE" in
-		install:apk) if [ -n "$RILL_RUNTIME_PIN" ]; then apk add "$_package" "$RILL_RUNTIME_PACKAGE=$RILL_RUNTIME_PIN" >/dev/null 2>&1; else apk add "$_package" >/dev/null 2>&1; fi ;;
-		update:apk) if [ -n "$RILL_RUNTIME_PIN" ]; then apk upgrade "$_package" "$RILL_RUNTIME_PACKAGE=$RILL_RUNTIME_PIN" >/dev/null 2>&1; else apk upgrade "$_package" >/dev/null 2>&1; fi ;;
-		install:ipk) if [ -n "$RILL_RUNTIME_PIN" ]; then opkg install "$_package" "$RILL_RUNTIME_PACKAGE=$RILL_RUNTIME_PIN" >/dev/null 2>&1; else opkg install "$_package" >/dev/null 2>&1; fi ;;
-		update:ipk) if [ -n "$RILL_RUNTIME_PIN" ]; then opkg install "$_package" "$RILL_RUNTIME_PACKAGE=$RILL_RUNTIME_PIN" >/dev/null 2>&1; else opkg upgrade "$_package" >/dev/null 2>&1; fi ;;
-		*) _action_rc=1 ;;
+		install:apk) if [ -n "$RILL_RUNTIME_PIN" ]; then apk add "$_package" "$RILL_RUNTIME_PACKAGE=$RILL_RUNTIME_PIN" >/dev/null 2>&1; else apk add "$_package" >/dev/null 2>&1; fi; _action_rc=$? ;;
+		update:apk) if [ -n "$RILL_RUNTIME_PIN" ]; then apk upgrade "$_package" "$RILL_RUNTIME_PACKAGE=$RILL_RUNTIME_PIN" >/dev/null 2>&1; else apk upgrade "$_package" >/dev/null 2>&1; fi; _action_rc=$? ;;
+		install:ipk) if [ -n "$RILL_RUNTIME_PIN" ]; then opkg install "$_package" "$RILL_RUNTIME_PACKAGE=$RILL_RUNTIME_PIN" >/dev/null 2>&1; else opkg install "$_package" >/dev/null 2>&1; fi; _action_rc=$? ;;
+		update:ipk) if [ -n "$RILL_RUNTIME_PIN" ]; then opkg install "$_package" "$RILL_RUNTIME_PACKAGE=$RILL_RUNTIME_PIN" >/dev/null 2>&1; else opkg upgrade "$_package" >/dev/null 2>&1; fi; _action_rc=$? ;;
 	esac
-	_action_rc=$?
 	trap - EXIT HUP INT TERM; lock_release
 	if [ "$_action_rc" = 0 ]; then
-		emit true "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$(runtime_channel)" "$(package_version "$RILL_RUNTIME_PACKAGE")" "$(package_installed "$RILL_RUNTIME_PACKAGE" && echo true || echo false)" "$(runtime_update_available && echo true || echo false)" false '' 'Package operation completed.' true
+		emit true "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$(runtime_channel)" "$(package_version "$RILL_RUNTIME_PACKAGE")" "$(runtime_compatible_state)" "$(runtime_update_available && echo true || echo false)" false '' 'Package operation completed.' true
 	else
 		emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$(runtime_channel)" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false package-manager-failed 'The package manager rejected the operation; check its logs and feed state.' true
 		return 1
