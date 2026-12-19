@@ -306,6 +306,14 @@ installed_consumer_compatible() {
 	if [ -n "$_ic_max" ]; then printf '%s\n' "$_ic_max" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || return 2; fi
 	_ic_version="${RILL_CHECK_VERSION:-}"
 	[ -n "$_ic_version" ] || return 2
+	# A bounded range alone cannot represent separately tested minor releases.
+	if jsonfilter -i "$_ic_file" -e '@.supportedVersions' >/dev/null 2>&1; then
+		_ic_versions="$(jsonfilter -i "$_ic_file" -e '@.supportedVersions[*]' 2>/dev/null)" || return 2
+		[ -n "$_ic_versions" ] || return 2
+		# apk uses X.Y.Z-rN, opkg uses X.Y.Z-N. Never strip a prerelease.
+		_ic_runtime="$(printf '%s\n' "$_ic_version" | sed -E 's/-r?[0-9]+$//')"
+		printf '%s\n' "$_ic_versions" | grep -Fxq -- "$_ic_runtime" || return 3
+	fi
 	if ! version_gte "$_ic_version" "$_ic_min"; then return 3; fi
 	if [ -n "$_ic_max" ] && ! version_lt "$_ic_version" "$_ic_max"; then return 3; fi
 	return 0
