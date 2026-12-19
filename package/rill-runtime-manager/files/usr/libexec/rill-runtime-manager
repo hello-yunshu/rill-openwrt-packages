@@ -334,8 +334,12 @@ version_gte() {
 	_vg_candidate="$1"
 	_vg_minimum="$2"
 	case "$RILL_PKGTYPE" in
-		apk) [ "$(apk version -t "$_vg_candidate" "$_vg_minimum" 2>/dev/null)" != '<' ] ;;
-		ipk) opkg compare-versions "$_vg_candidate" ge "$_vg_minimum" >/dev/null 2>&1 ;;
+		apk)
+			case "$(apk version -t "$_vg_candidate" "$_vg_minimum" 2>/dev/null)" in
+				'>'|'=') return 0 ;;
+				*) return 1 ;;
+			esac ;;
+		ipk) opkg compare-versions "$_vg_candidate" '>=' "$_vg_minimum" >/dev/null 2>&1 ;;
 		*) return 1 ;;
 	esac
 }
@@ -345,7 +349,7 @@ version_lt() {
 	_vl_maximum="$2"
 	case "$RILL_PKGTYPE" in
 		apk) [ "$(apk version -t "$_vl_candidate" "$_vl_maximum" 2>/dev/null)" = '<' ] ;;
-		ipk) opkg compare-versions "$_vl_candidate" lt "$_vl_maximum" >/dev/null 2>&1 ;;
+		ipk) opkg compare-versions "$_vl_candidate" '<<' "$_vl_maximum" >/dev/null 2>&1 ;;
 		*) return 1 ;;
 	esac
 }
