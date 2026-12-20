@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "upstream": {
     "repository": "https://github.com/hello-yunshu/rill-ml",
-    "tag": "stable-main-9dc3dab",
+    "tag": "stable-main-e5bfa50",
     "version": "1.10.0",
-    "commit": "9dc3dabb75883d13185e70b8f05d2a22b2c7b5fc",
+    "commit": "e5bfa504b41028d8859021df57711ee4c6f8ef0a",
     "sourceType": "immutable-git-commit",
-    "releaseUrl": "https://github.com/hello-yunshu/rill-ml/commit/9dc3dabb75883d13185e70b8f05d2a22b2c7b5fc",
-    "archiveUrl": "https://github.com/hello-yunshu/rill-ml/archive/9dc3dabb75883d13185e70b8f05d2a22b2c7b5fc.tar.gz",
+    "releaseUrl": "https://github.com/hello-yunshu/rill-ml/commit/e5bfa504b41028d8859021df57711ee4c6f8ef0a",
+    "archiveUrl": "https://github.com/hello-yunshu/rill-ml/archive/e5bfa504b41028d8859021df57711ee4c6f8ef0a.tar.gz",
     "sourcePatches": []
   },
   "package": {

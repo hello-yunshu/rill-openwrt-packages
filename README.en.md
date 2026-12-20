@@ -9,7 +9,7 @@ The only current package channel is Stable `rill-runtime`, which installs `/usr/
 | Field | Value |
 | --- | --- |
 | Upstream Runtime version | `1.10.0` |
-| Pinned upstream commit | `9dc3dabb75883d13185e70b8f05d2a22b2c7b5fc` |
+| Pinned upstream commit | `e5bfa504b41028d8859021df57711ee4c6f8ef0a` |
 | OpenWrt package version | `1.10.0-r2` |
 | Rust toolchain | `1.96.0` |
 
