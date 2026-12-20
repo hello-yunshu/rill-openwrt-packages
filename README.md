@@ -22,7 +22,7 @@
 | 上游来源 | RillML upstream main 的 immutable commit |
 | 当前来源版本 | <code>1.10.0</code> |
 | 当前上游 commit | <code>9dc3dabb75883d13185e70b8f05d2a22b2c7b5fc</code> |
-| 当前包版本 | <code>1.10.0-r1</code> |
+| 当前包版本 | <code>1.10.0-r2</code> |
 | 包许可证 | MIT |
 | 包维护者 | Rill OpenWrt Packages maintainers |
 | 分发 Release | [rill-runtime releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases) |
@@ -96,7 +96,7 @@ APK 示例：
 
     apk add rill-runtime
 
-生成的 IPK 文件名形如 `rill-runtime_1.10.0-1_x86_64.ipk`；Release 资产使用目标限定名。安装后可检查：
+生成的 IPK 文件名形如 `rill-runtime_1.10.0-2_x86_64.ipk`；Release 资产使用目标限定名。安装后可检查：
 
     /usr/bin/rill-runtime --version
 
