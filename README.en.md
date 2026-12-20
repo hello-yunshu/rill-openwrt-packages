@@ -8,10 +8,12 @@ The only current package channel is Stable `rill-runtime`, which installs `/usr/
 
 | Field | Value |
 | --- | --- |
-| Upstream Runtime version | `1.10.0` |
 | Pinned upstream commit | `e5bfa504b41028d8859021df57711ee4c6f8ef0a` |
-| OpenWrt package version | `1.10.0-r2` |
 | Rust toolchain | `1.96.0` |
+
+<!-- release-version:start -->
+Current version: [v1.10.0-r2](https://github.com/hello-yunshu/rill-openwrt-packages/releases/tag/v1.10.0-r2)
+<!-- release-version:end -->
 
 Older devices may still have the retired `rill-runtime-preview` package installed. It shares the Runtime binary path and conflicts with `rill-runtime`; the Runtime manager detects it as a legacy migration state. New qualification, feed, and Release artifacts contain only `rill-runtime`.
 
@@ -51,6 +53,24 @@ Check whether the exact pinned source commit still matches upstream main:
 If upstream main advances, review and pin its exact commit, increment the OpenWrt package release, then qualify that package before promotion.
 
 ## Installation
+
+<!-- release-download:start -->
+- [Release page](https://github.com/hello-yunshu/rill-openwrt-packages/releases/tag/v1.10.0-r2)
+- IPK: [rill-runtime-v24.10.8-aarch64_cortex-a53.ipk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v24.10.8-aarch64_cortex-a53.ipk)
+- IPK: [rill-runtime-v24.10.8-aarch64_cortex-a72.ipk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v24.10.8-aarch64_cortex-a72.ipk)
+- IPK: [rill-runtime-v24.10.8-aarch64_cortex-a76.ipk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v24.10.8-aarch64_cortex-a76.ipk)
+- IPK: [rill-runtime-v24.10.8-aarch64_generic.ipk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v24.10.8-aarch64_generic.ipk)
+- IPK: [rill-runtime-v24.10.8-arm_cortex-a7_neon-vfpv4.ipk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v24.10.8-arm_cortex-a7_neon-vfpv4.ipk)
+- IPK: [rill-runtime-v24.10.8-x86_64.ipk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v24.10.8-x86_64.ipk)
+- APK: [rill-runtime-v25.12.6-aarch64_cortex-a53.apk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v25.12.6-aarch64_cortex-a53.apk)
+- APK: [rill-runtime-v25.12.6-aarch64_cortex-a72.apk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v25.12.6-aarch64_cortex-a72.apk)
+- APK: [rill-runtime-v25.12.6-aarch64_cortex-a76.apk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v25.12.6-aarch64_cortex-a76.apk)
+- APK: [rill-runtime-v25.12.6-aarch64_generic.apk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v25.12.6-aarch64_generic.apk)
+- APK: [rill-runtime-v25.12.6-arm_cortex-a7_neon-vfpv4.apk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v25.12.6-arm_cortex-a7_neon-vfpv4.apk)
+- APK: [rill-runtime-v25.12.6-x86_64.apk](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/rill-runtime-v25.12.6-x86_64.apk)
+- Checksums: [SHA256SUMS](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/SHA256SUMS)
+- Qualification: [qualification.json](https://github.com/hello-yunshu/rill-openwrt-packages/releases/download/v1.10.0-r2/qualification.json)
+<!-- release-download:end -->
 
 New installations should use the signed unified Yun feed at:
 
