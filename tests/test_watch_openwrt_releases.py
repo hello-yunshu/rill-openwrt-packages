@@ -186,7 +186,8 @@ class WatchOpenWrtReleasesTests(unittest.TestCase):
             watch.ROOT / ".github/workflows/watch-openwrt-releases.yml"
         ).read_text(encoding="utf-8")
         self.assertIn("scripts/watch_openwrt_releases.py --write", workflow)
-        self.assertIn("gh pr checks", workflow)
+        self.assertIn("HEAD_SHA", workflow)
+        self.assertIn("check-runs?per_page=100", workflow)
         self.assertIn("gh pr merge", workflow)
         self.assertIn("gh issue create", workflow)
         self.assertIn("exit 1", workflow)
