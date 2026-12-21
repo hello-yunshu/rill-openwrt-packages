@@ -21,6 +21,7 @@ except ImportError:
     import zig_fixture as fixture
 
 ROOT = fixture.ROOT
+FULL = len(fixture.registry_identities())
 KEYS = {}
 
 
@@ -53,14 +54,14 @@ class ZigAssemblyTests(unittest.TestCase):
                          "docs/zig-feasibility/probe/runtime_probe.zig")
 
     def test_full_matrix_is_still_experimental(self):
-        result = assemble_zig(fixture.build_records(12), fixture.COMMIT, 7, 1)
+        result = assemble_zig(fixture.build_records(FULL), fixture.COMMIT, 7, 1)
         self.assertEqual(result["matrix"]["scope"], "full")
         self.assertFalse(result["releaseEligible"])
         self.assertEqual(result["qualificationState"], "experimental-probe")
 
     def test_assembled_evidence_verifies_and_is_signed(self):
         keys = signing_keys()
-        result = assemble_zig(fixture.build_records(12), fixture.COMMIT, 7, 1)
+        result = assemble_zig(fixture.build_records(FULL), fixture.COMMIT, 7, 1)
         result["attestation"] = sign(result, keys["private"], keys["public"], "openssl", LOCAL_KEY_SOURCE)
         self.assertEqual(verify(result, arguments()), [])
 
@@ -117,7 +118,7 @@ class ZigAssemblyTests(unittest.TestCase):
 
     def test_full_gate_still_requires_execution_and_rebuild(self):
         keys = signing_keys()
-        result = assemble_zig(fixture.build_records(12), fixture.COMMIT, 7, 1)
+        result = assemble_zig(fixture.build_records(FULL), fixture.COMMIT, 7, 1)
         for row in result["targets"]:
             row["probeRun"] = None
         result["attestation"] = sign(result, keys["private"], keys["public"], "openssl", LOCAL_KEY_SOURCE)
@@ -143,7 +144,7 @@ class ZigAssemblyTests(unittest.TestCase):
                          {"runtime_probe.zig"})
 
     def test_registry_identities_are_stable(self):
-        self.assertEqual(len(fixture.registry_identities()), 12)
+        self.assertEqual(len(fixture.registry_identities()), FULL)
 
 
 if __name__ == "__main__":

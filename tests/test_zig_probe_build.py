@@ -27,6 +27,7 @@ except ImportError:
     import zig_fixture as fixture
 
 ROOT = fixture.ROOT
+FULL = len(fixture.registry_identities())
 
 
 class RecipeRenderingTests(unittest.TestCase):
@@ -108,26 +109,26 @@ class RowSetTests(unittest.TestCase):
         return directory
 
     def test_full_registry_tree_passes(self):
-        records = fixture.build_records(12)
+        records = fixture.build_records(FULL)
         directory = self.evidence_tree(records)
         result = check_zig_probe_rows.check(directory, fixture.COMMIT)
-        self.assertEqual(result["targets"], 12)
+        self.assertEqual(result["targets"], FULL)
 
     def test_missing_row_is_rejected(self):
-        records = fixture.build_records(12)
+        records = fixture.build_records(FULL)
         directory = self.evidence_tree(records[:-1])
         with self.assertRaisesRegex(ValueError, "row set mismatch"):
             check_zig_probe_rows.check(directory, fixture.COMMIT)
 
     def test_record_from_another_commit_is_rejected(self):
-        records = fixture.build_records(12)
+        records = fixture.build_records(FULL)
         records[0]["packageCommit"] = "0" * 40
         directory = self.evidence_tree(records)
         with self.assertRaisesRegex(ValueError, "another commit"):
             check_zig_probe_rows.check(directory, fixture.COMMIT)
 
     def test_same_named_apk_does_not_overwrite_another_target(self):
-        records = fixture.build_records(12)
+        records = fixture.build_records(FULL)
         apks = [record for record in records if record["pkgtype"] == "apk"]
         self.assertEqual(len({record["artifact"] for record in apks}), 1)
         self.assertEqual(len({row_directory(record) for record in apks}), len(apks))
@@ -136,7 +137,7 @@ class RowSetTests(unittest.TestCase):
         self.assertEqual(len(payloads), len(apks))
 
     def test_record_identity_mismatch_is_rejected(self):
-        records = fixture.build_records(12)
+        records = fixture.build_records(FULL)
         records[3]["openwrtVersion"] = "99.99"
         directory = self.evidence_tree(records)
         with self.assertRaises(ValueError):
@@ -151,7 +152,7 @@ class RowSetTests(unittest.TestCase):
 
     def test_matrix_covers_the_registry(self):
         matrix = probe_matrix()
-        self.assertEqual(len(matrix["include"]), 12)
+        self.assertEqual(len(matrix["include"]), FULL)
         for row in matrix["include"]:
             self.assertTrue(row["zig_target"].endswith("-linux-musl") or
                             row["zig_target"].endswith("-musleabihf"))
