@@ -26,7 +26,9 @@ class RuntimeManagerPackageTests(unittest.TestCase):
         available_version="1.5.6-r7",
         release="24.10.8",
         runtime_binary_exists=False,
+        omit_opkg=False,
     ):
+        uses_apk = release.startswith("25.") or release == "SNAPSHOT"
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "etc").mkdir()
@@ -43,53 +45,55 @@ class RuntimeManagerPackageTests(unittest.TestCase):
                 (root / "etc/opkg/keys").mkdir(parents=True)
                 (root / "etc/opkg/customfeeds.conf").write_text(
                     "src/gz yun-openwrt "
-                    "https://hello-yunshu.github.io/yun-openwrt-packages/24.10.8/x86_64/\n"
+                    f"https://hello-yunshu.github.io/yun-openwrt-packages/{release}/{arch}/\n"
                     + (
-                        "src/gz rill https://hello-yunshu.github.io/rill-openwrt-packages/preview/24.10.8/x86_64/\n"
+                        "src/gz rill "
+                        f"https://hello-yunshu.github.io/rill-openwrt-packages/preview/{release}/{arch}/\n"
                         if legacy_source
                         else ""
                     )
                 )
                 (root / "etc/opkg.conf").write_text("option check_signature\n")
                 (root / "etc/opkg/keys" / key_filename).write_text("test public key\n")
-            if release == "25.12.6":
+            if uses_apk:
                 repositories = root / "etc/apk/repositories.d"
                 repositories.mkdir(parents=True)
                 (repositories / "yun.list").write_text(
-                    "https://hello-yunshu.github.io/yun-openwrt-packages/25.12.6/"
-                    f"{arch}/packages.adb\n"
+                    "https://hello-yunshu.github.io/yun-openwrt-packages/"
+                    f"{release}/{arch}/packages.adb\n"
                 )
                 keys = root / "etc/apk/keys"
                 keys.mkdir(parents=True)
                 (keys / "yun-feed.rsa.pub").write_text("test public key\n")
             bindir = root / "bin"
             bindir.mkdir()
-            opkg = bindir / "opkg"
-            opkg.write_text(
-                "#!/bin/sh\n"
-                "case \"$1\" in\n"
-                "  status)\n"
-                "    case \" ${TEST_INSTALLED_PACKAGES:-${TEST_INSTALLED_PACKAGE:-}} \" in *\" $2 \"*) printf 'Status: install user installed\\n'; exit 0;; esac\n"
-                "    exit 1;;\n"
-                "  list-installed)\n"
-                "    case \" ${TEST_INSTALLED_PACKAGES:-${TEST_INSTALLED_PACKAGE:-}} \" in *\" $2 \"*) printf '%s - %s\\n' \"$2\" \"${TEST_CURRENT_VERSION:-1.5.6-r7}\"; exit 0;; esac\n"
-                "    exit 0;;\n"
-                "  list-upgradable)\n"
-                "    printf '%s\\n' \"list-upgradable ${2:-}\" >> \"${TEST_OPKG_LOG:-/dev/null}\"\n"
-                "    for p in ${TEST_UPDATE_PACKAGES:-}; do\n"
-                "      if [ -z \"${2:-}\" ] || [ \"$2\" = \"$p\" ]; then printf '%s - 1.0\\n' \"$p\"; fi\n"
-                "    done; exit 0;;\n"
-                "  list) if [ -n \"${TEST_CANDIDATE_VERSION:-}\" ]; then printf '%s - %s\\n' \"$2\" \"$TEST_CANDIDATE_VERSION\"; fi; exit 0;;\n"
-                "  install) printf '%s\\n' \"$*\" >> \"${TEST_OPKG_LOG:-/dev/null}\"; exit 0;;\n"
-                "  *) exit 0;;\n"
-                "esac\n"
-            )
-            opkg.chmod(0o755)
+            if not omit_opkg:
+                opkg = bindir / "opkg"
+                opkg.write_text(
+                    "#!/bin/sh\n"
+                    "case \"$1\" in\n"
+                    "  status)\n"
+                    "    case \" ${TEST_INSTALLED_PACKAGES:-${TEST_INSTALLED_PACKAGE:-}} \" in *\" $2 \"*) printf 'Status: install user installed\\n'; exit 0;; esac\n"
+                    "    exit 1;;\n"
+                    "  list-installed)\n"
+                    "    case \" ${TEST_INSTALLED_PACKAGES:-${TEST_INSTALLED_PACKAGE:-}} \" in *\" $2 \"*) printf '%s - %s\\n' \"$2\" \"${TEST_CURRENT_VERSION:-1.5.6-r7}\"; exit 0;; esac\n"
+                    "    exit 0;;\n"
+                    "  list-upgradable)\n"
+                    "    printf '%s\\n' \"list-upgradable ${2:-}\" >> \"${TEST_OPKG_LOG:-/dev/null}\"\n"
+                    "    for p in ${TEST_UPDATE_PACKAGES:-}; do\n"
+                    "      if [ -z \"${2:-}\" ] || [ \"$2\" = \"$p\" ]; then printf '%s - 1.0\\n' \"$p\"; fi\n"
+                    "    done; exit 0;;\n"
+                    "  list) if [ -n \"${TEST_CANDIDATE_VERSION:-}\" ]; then printf '%s - %s\\n' \"$2\" \"$TEST_CANDIDATE_VERSION\"; fi; exit 0;;\n"
+                    "  install) printf '%s\\n' \"$*\" >> \"${TEST_OPKG_LOG:-/dev/null}\"; exit 0;;\n"
+                    "  *) exit 0;;\n"
+                    "esac\n"
+                )
+                opkg.chmod(0o755)
             if configure_ipk_feed:
                 usign = bindir / "usign"
                 usign.write_text("#!/bin/sh\nprintf 'e58db45ab792599d\\n'\n")
                 usign.chmod(0o755)
-            if release == "25.12.6":
+            if uses_apk:
                 apk = bindir / "apk"
                 # Models apk-tools 3 as it actually behaves on 25.12:
                 #   info -e <pkg>   installed?  (exit status only)
@@ -486,6 +490,60 @@ class RuntimeManagerPackageTests(unittest.TestCase):
         result, payload, _ = self.invoke("status", arch="mipsel_24kc")
         self.assertFalse(payload["supported"])
         self.assertEqual(payload["errorCode"], "runtime-unsupported-architecture")
+
+    def test_point_release_is_auto_detected_without_matrix_update(self):
+        """A newer point release on an already-apk series must be accepted
+        without adding its exact version to the manager."""
+        result, payload, _ = self.invoke(
+            "status",
+            release="25.12.7",
+            installed_packages="rill-runtime luci-app-cloudflare-ip",
+            update_packages="luci-app-cloudflare-ip",
+            runtime_binary_exists=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(payload["release"], "25.12.7")
+        self.assertEqual(payload["pkgtype"], "apk")
+        self.assertTrue(payload["supported"])
+        self.assertTrue(payload["feedReady"])
+        self.assertTrue(payload["installed"])
+        self.assertTrue(payload["cfiUpdateAvailable"])
+
+        refreshed, refresh_payload, _ = self.invoke(
+            "refresh",
+            release="25.12.7",
+            installed_packages="rill-runtime",
+            runtime_binary_exists=True,
+        )
+        self.assertEqual(refreshed.returncode, 0, refreshed.stderr)
+        self.assertTrue(refresh_payload["ok"])
+        self.assertTrue(refresh_payload["feedReady"])
+        self.assertEqual(refresh_payload["errorCode"], "")
+
+    def test_ipk_point_release_is_auto_detected(self):
+        result, payload, _ = self.invoke(
+            "status",
+            release="24.10.9",
+            configure_ipk_feed=True,
+            key_filename="e58db45ab792599d",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(payload["pkgtype"], "ipk")
+        self.assertTrue(payload["supported"])
+        self.assertTrue(payload["feedReady"])
+        self.assertNotEqual(payload["errorCode"], "package-manager-unavailable")
+
+    def test_missing_package_manager_is_reported_clearly(self):
+        status, payload, _ = self.invoke("status", omit_opkg=True)
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertFalse(payload["supported"])
+        self.assertEqual(payload["pkgtype"], "")
+        self.assertEqual(payload["errorCode"], "package-manager-unavailable")
+
+        refresh, refresh_payload, _ = self.invoke("refresh", omit_opkg=True)
+        self.assertNotEqual(refresh.returncode, 0)
+        self.assertEqual(refresh_payload["errorCode"], "package-manager-unavailable")
+        self.assertNotIn("verified package matrix", refresh_payload["message"])
 
 
 if __name__ == "__main__":
