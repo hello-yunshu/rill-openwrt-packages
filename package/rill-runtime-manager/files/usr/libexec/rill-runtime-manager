@@ -448,7 +448,7 @@ status() {
 				{ [ "$RILL_CFI_UPDATE_AVAILABLE" = true ] || [ "$RILL_PM_UPDATE_AVAILABLE" = true ]; } && RILL_CLIENT_UPDATE_AVAILABLE=true
 				;;
 			2) _s_error=trust-key-missing; _s_message='The Yun feed trust key or signature enforcement is missing.' ;;
-			*) _s_error=feed-not-configured; _s_message='Configure the matching signed Yun feed before managing packages.' ;;
+			*) _s_error=feed-not-configured; _s_message='No signed Yun feed is configured for this OpenWrt release and architecture; a newly released OpenWrt version stays blocked until the automatic qualification workflow publishes its feed.' ;;
 		esac
 	fi
 	_s_channel="$(runtime_channel)"
@@ -508,7 +508,7 @@ do_refresh() {
 	_fr_rc=0; feed_ready || _fr_rc=$?
 	case "$_fr_rc" in
 		2) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false trust-key-missing 'The Yun feed trust key or signature enforcement is missing.' false; return 1 ;;
-		1) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false feed-not-configured 'Configure the matching signed Yun feed before managing packages.' false; return 1 ;;
+		1) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false feed-not-configured 'No signed Yun feed is configured for this OpenWrt release and architecture; a newly released OpenWrt version stays blocked until the automatic qualification workflow publishes its feed.' false; return 1 ;;
 	esac
 	lock_acquire || { emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false true package-manager-busy 'Another Runtime package operation is running.' true; return 1; }
 	trap lock_release EXIT HUP INT TERM
@@ -611,7 +611,7 @@ do_package_action() {
 	_fr_rc=0; feed_ready || _fr_rc=$?
 	case "$_fr_rc" in
 		2) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false trust-key-missing 'The Yun feed trust key or signature enforcement is missing.' false; return 1 ;;
-		1) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false feed-not-configured 'Configure the matching signed Yun feed before managing packages.' false; return 1 ;;
+		1) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false feed-not-configured 'No signed Yun feed is configured for this OpenWrt release and architecture; a newly released OpenWrt version stays blocked until the automatic qualification workflow publishes its feed.' false; return 1 ;;
 	esac
 	lock_acquire || { emit false true "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false true package-manager-busy 'Another Runtime package operation is running.' true; return 1; }
 	trap lock_release EXIT HUP INT TERM

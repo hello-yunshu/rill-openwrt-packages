@@ -167,8 +167,7 @@ Runtime 与 PM/CFI 消费包继续从已配置并验证的 Yun 统一 feed 安�
 <code>.github/workflows/qualify.yml</code> 会：
 
 1. 校验 metadata 固定的 upstream main commit；
-2. 按 registry 为 OpenWrt 24.10.8 与 25.12.6 的每个 target 下载对应官方 SDK；24.10
-   构建 IPK，25.12 构建 APK；
+2. 按 registry 中每个已登记 OpenWrt 版本与 target 下载对应官方 SDK，并按登记的包格式构建 IPK 或 APK；
 3. 通过显式、可缓存且版本固定的 qualification toolchain contract（包括
    rustup-init SHA-256）准备 Rust host 工具链，不改变默认 Runtime feature；
 4. 保留 OpenWrt <code>rust-package.mk</code> 的交叉编译、链接器和 staging 规则；

@@ -19,7 +19,7 @@ Older devices may still have the retired `rill-runtime-preview` package installe
 
 ## Qualification
 
-The canonical target matrix comes from [`metadata/openwrt-targets.json`](metadata/openwrt-targets.json). It covers the registered OpenWrt 24.10.8 IPK and 25.12.6 APK targets. A registry entry is a required build target, not a claim that an untested device architecture is supported.
+The canonical target matrix comes from [`metadata/openwrt-targets.json`](metadata/openwrt-targets.json). Every enabled entry is built and qualified for its registered package format and architecture. The `Watch OpenWrt stable releases` workflow checks the official OpenWrt release index daily, admits new point releases in an already registered series through a pull request, and keeps them blocked unless the full qualification matrix passes. A registry entry is a required build target, not a claim that an untested device architecture is supported.
 
 Build with a matching OpenWrt SDK and Rust feed:
 
