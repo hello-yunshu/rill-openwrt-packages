@@ -403,7 +403,7 @@ def verify_zig_v5(data: dict, args: argparse.Namespace) -> list[str]:
         artifact = row.get("artifact", "")
         if not isinstance(artifact, str) or Path(artifact).name != artifact or not artifact:
             errors.append("invalid artifact name")
-        artifact_key = (str(row.get("pkgtype", "")), str(row.get("packageArch", "")), str(artifact))
+        artifact_key = (str(row.get("openwrtVersion", "")), str(row.get("pkgtype", "")), str(row.get("packageArch", "")), str(artifact))
         if artifact_key in artifacts:
             errors.append("invalid/duplicate artifact")
         artifacts.add(artifact_key)
