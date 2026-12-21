@@ -89,6 +89,17 @@ emit() {
 	json_output
 }
 
+detect_pkgtype() {
+	# OpenWrt 25.12 replaced opkg with apk. Detect the package manager that is
+	# actually installed instead of pinning a fixed list of OpenWrt releases, so
+	# later point releases are accepted without shipping a new manager.
+	if command -v apk >/dev/null 2>&1; then
+		printf apk
+	elif command -v opkg >/dev/null 2>&1; then
+		printf ipk
+	fi
+}
+
 read_platform() {
 	RILL_RELEASE=''
 	RILL_ARCH=''
@@ -99,10 +110,7 @@ read_platform() {
 		RILL_RELEASE="${DISTRIB_RELEASE:-}"
 		RILL_ARCH="${DISTRIB_ARCH:-}"
 	fi
-	case "$RILL_RELEASE" in
-		24.10.8) RILL_PKGTYPE=ipk ;;
-		25.12.6) RILL_PKGTYPE=apk ;;
-	esac
+	RILL_PKGTYPE="$(detect_pkgtype)"
 }
 
 runtime_arch_supported() {
@@ -429,9 +437,7 @@ status() {
 	legacy_feed_configured && _s_legacy=true
 	if [ -n "$RILL_PKGTYPE" ] && runtime_arch_supported; then _s_supported=true; fi
 	if [ "$RILL_PKGTYPE" != apk ] && [ "$RILL_PKGTYPE" != ipk ]; then
-		_s_error=unsupported-release; _s_message='OpenWrt release is outside the verified package matrix.'
-	elif { [ "$RILL_PKGTYPE" = apk ] && ! command -v apk >/dev/null 2>&1; } || { [ "$RILL_PKGTYPE" = ipk ] && ! command -v opkg >/dev/null 2>&1; }; then
-		_s_error=package-manager-unavailable; _s_message='The release package manager is unavailable.'
+		_s_error=package-manager-unavailable; _s_message='No supported package manager (apk or opkg) was found on this device.'
 	else
 		_fr_rc=0; feed_ready || _fr_rc=$?
 		case "$_fr_rc" in
@@ -442,7 +448,7 @@ status() {
 				{ [ "$RILL_CFI_UPDATE_AVAILABLE" = true ] || [ "$RILL_PM_UPDATE_AVAILABLE" = true ]; } && RILL_CLIENT_UPDATE_AVAILABLE=true
 				;;
 			2) _s_error=trust-key-missing; _s_message='The Yun feed trust key or signature enforcement is missing.' ;;
-			*) _s_error=feed-not-configured; _s_message='Configure the matching signed Yun feed before managing packages.' ;;
+			*) _s_error=feed-not-configured; _s_message='No signed Yun feed is configured for this OpenWrt release and architecture; a newly released OpenWrt version stays blocked until the automatic qualification workflow publishes its feed.' ;;
 		esac
 	fi
 	_s_channel="$(runtime_channel)"
@@ -484,6 +490,8 @@ status() {
 		_s_update=false
 	elif [ "$_s_channel" = unknown ]; then
 		_s_error=unknown-runtime-owner; _s_message='A Runtime binary exists without a recognized package owner.'
+	elif [ -z "$RILL_PKGTYPE" ]; then
+		:
 	elif [ "$_s_supported" != true ]; then
 		_s_error=runtime-unsupported-architecture; _s_message='The manager works here, but legacy Preview Runtime is not qualified for this architecture.'
 	fi
@@ -496,11 +504,11 @@ status() {
 
 do_refresh() {
 	read_platform
-	[ -n "$RILL_PKGTYPE" ] || { emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false unsupported-release 'OpenWrt release is outside the verified package matrix.' false; return 1; }
+	[ -n "$RILL_PKGTYPE" ] || { emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false package-manager-unavailable 'No supported package manager (apk or opkg) was found on this device.' false; return 1; }
 	_fr_rc=0; feed_ready || _fr_rc=$?
 	case "$_fr_rc" in
 		2) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false trust-key-missing 'The Yun feed trust key or signature enforcement is missing.' false; return 1 ;;
-		1) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false feed-not-configured 'Configure the matching signed Yun feed before managing packages.' false; return 1 ;;
+		1) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false feed-not-configured 'No signed Yun feed is configured for this OpenWrt release and architecture; a newly released OpenWrt version stays blocked until the automatic qualification workflow publishes its feed.' false; return 1 ;;
 	esac
 	lock_acquire || { emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false true package-manager-busy 'Another Runtime package operation is running.' true; return 1; }
 	trap lock_release EXIT HUP INT TERM
@@ -544,8 +552,8 @@ do_package_action() {
 		;; uninstall)
 		[ "$_package" = "$RILL_RUNTIME_PACKAGE" ] || { emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false package-action-not-supported 'Only the shared Runtime package can be uninstalled.' false; return 1; }
 		;; *) emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false "$(runtime_channel)" '' false false false package-action-not-supported 'Only install, repair, update, and uninstall are supported.' false; return 1 ;; esac
-	if [ -z "$RILL_PKGTYPE" ] || { [ "$RILL_PKGTYPE" = apk ] && ! command -v apk >/dev/null 2>&1; } || { [ "$RILL_PKGTYPE" = ipk ] && ! command -v opkg >/dev/null 2>&1; }; then
-		emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false unsupported-release 'The selected OpenWrt release or package manager is unsupported.' false
+	if [ -z "$RILL_PKGTYPE" ]; then
+		emit false false "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" false none '' false false false package-manager-unavailable 'No supported package manager (apk or opkg) was found on this device.' false
 		return 1
 	fi
 	if ! runtime_arch_supported; then
@@ -603,7 +611,7 @@ do_package_action() {
 	_fr_rc=0; feed_ready || _fr_rc=$?
 	case "$_fr_rc" in
 		2) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false trust-key-missing 'The Yun feed trust key or signature enforcement is missing.' false; return 1 ;;
-		1) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false feed-not-configured 'Configure the matching signed Yun feed before managing packages.' false; return 1 ;;
+		1) emit false "$(runtime_arch_supported && echo true || echo false)" "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false false feed-not-configured 'No signed Yun feed is configured for this OpenWrt release and architecture; a newly released OpenWrt version stays blocked until the automatic qualification workflow publishes its feed.' false; return 1 ;;
 	esac
 	lock_acquire || { emit false true "$RILL_RELEASE" "$RILL_ARCH" "$RILL_PKGTYPE" "$(runtime_installed && echo true || echo false)" "$_rch" "$(package_version "$RILL_RUNTIME_PACKAGE")" false false true package-manager-busy 'Another Runtime package operation is running.' true; return 1; }
 	trap lock_release EXIT HUP INT TERM

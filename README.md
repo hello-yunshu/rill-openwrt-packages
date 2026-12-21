@@ -22,7 +22,7 @@
 | 上游来源 | RillML upstream main 的 immutable commit |
 | 当前来源版本 | <code>1.10.0</code> |
 | 当前上游 commit | <code>e5bfa504b41028d8859021df57711ee4c6f8ef0a</code> |
-| 当前包版本 | <code>1.10.0-r2</code> |
+| 当前包版本 | <code>1.10.0-r3</code> |
 | 包许可证 | MIT |
 | 包维护者 | Rill OpenWrt Packages maintainers |
 | 分发 Release | [rill-runtime releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases) |
@@ -118,7 +118,7 @@ APK 示例：
 
     apk add rill-runtime
 
-生成的 IPK 文件名形如 `rill-runtime_1.10.0-2_x86_64.ipk`；Release 资产使用目标限定名。安装后可检查：
+生成的 IPK 文件名形如 `rill-runtime_1.10.0-3_x86_64.ipk`；Release 资产使用目标限定名。安装后可检查：
 
     /usr/bin/rill-runtime --version
 
@@ -167,8 +167,7 @@ Runtime 与 PM/CFI 消费包继续从已配置并验证的 Yun 统一 feed 安�
 <code>.github/workflows/qualify.yml</code> 会：
 
 1. 校验 metadata 固定的 upstream main commit；
-2. 按 registry 为 OpenWrt 24.10.8 与 25.12.6 的每个 target 下载对应官方 SDK；24.10
-   构建 IPK，25.12 构建 APK；
+2. 按 registry 中每个已登记 OpenWrt 版本与 target 下载对应官方 SDK，并按登记的包格式构建 IPK 或 APK；
 3. 通过显式、可缓存且版本固定的 qualification toolchain contract（包括
    rustup-init SHA-256）准备 Rust host 工具链，不改变默认 Runtime feature；
 4. 保留 OpenWrt <code>rust-package.mk</code> 的交叉编译、链接器和 staging 规则；
