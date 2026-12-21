@@ -101,21 +101,26 @@ jobs:
               --body "自动监听发现 OpenWrt ${VERSIONS} 新稳定版；已沿用同系列已验证 target 并提升包版本。必须等待本 PR 的完整 qualification 矩阵通过后才会自动合并；未通过则保持未合并并记录 issue，不会进入支持矩阵或 feed。"
             pr=$(gh pr view "${branch}" --repo "${GITHUB_REPOSITORY}" --json number --jq .number)
           fi
-          echo "pr=${pr}" >> "$GITHUB_OUTPUT"
-          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+          {
+            echo "pr=${pr}"
+            echo "branch=${branch}"
+            echo "sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
       - name: Wait for full qualification and merge only on success
         if: steps.candidate.outputs.pr != ''
         env:
           GH_TOKEN: ${{ secrets.PIN_PUSH_TOKEN || secrets.FEED_DISPATCH_TOKEN }}
           PR: ${{ steps.candidate.outputs.pr }}
+          HEAD_SHA: ${{ steps.candidate.outputs.sha }}
           VERSIONS: ${{ steps.detect.outputs.versions }}
         shell: bash
         run: |
           set -euo pipefail
           outcome='timeout'
+          head="${HEAD_SHA}"
           checks_json='[]'
           for _ in $(seq 1 330); do
-            checks_json=$(gh pr checks "${PR}" --repo "${GITHUB_REPOSITORY}" --json name,state,bucket 2>/dev/null || echo '[]')
+            checks_json=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/commits/${head}/check-runs?per_page=100" 2>/dev/null | jq '[.[].check_runs[] | {name: .name, state: (if .status != "completed" then "PENDING" else ((.conclusion // "cancelled") | ascii_upcase) end), bucket: (if .status != "completed" then "pending" elif (.conclusion == "success" or .conclusion == "neutral" or .conclusion == "skipped") then "pass" elif (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "action_required" or .conclusion == "startup_failure") then "fail" else "cancel" end)}]' 2>/dev/null || echo '[]')
             total=$(jq 'length' <<<"${checks_json}")
             if [ "${total}" -gt 0 ]; then
               pending=$(jq '[.[] | select(.bucket=="pending")] | length' <<<"${checks_json}")
@@ -144,6 +149,11 @@ jobs:
             done
             if [ "${state}" = CLEAN ] || [ "${state}" = HAS_HOOKS ]; then
               gh pr merge "${PR}" --repo "${GITHUB_REPOSITORY}" --merge --delete-branch
+              existing_issue=$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --search "in:title \"OpenWrt ${VERSIONS} 自动验证未通过，已阻止进入支持矩阵\"" --json number --jq '.[0].number // empty')
+              if [ -n "${existing_issue}" ]; then
+                gh issue comment "${existing_issue}" --repo "${GITHUB_REPOSITORY}" --body "OpenWrt ${VERSIONS} 重新验证通过并已自动合并 PR #${PR}，自动关闭该阻止记录。"
+                gh issue close "${existing_issue}" --repo "${GITHUB_REPOSITORY}" --reason completed
+              fi
               echo "OpenWrt ${VERSIONS} qualification passed; pull request #${PR} merged"
               exit 0
             fi
