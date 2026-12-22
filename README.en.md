@@ -8,7 +8,7 @@ The only current package channel is Stable `rill-runtime`, which installs `/usr/
 
 | Field | Value |
 | --- | --- |
-| Pinned upstream commit | `e5bfa504b41028d8859021df57711ee4c6f8ef0a` |
+| Pinned upstream commit | `f5fddba9144e9e5d1d8939dc4848f75c4851bc01` |
 | Rust toolchain | `1.96.0` |
 
 <!-- release-version:start -->
