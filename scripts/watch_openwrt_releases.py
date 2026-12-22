@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
-"""Admit new stable OpenWrt point releases into the package qualification matrix.
+"""Repository adapter for rill-openwrt-packages OpenWrt release admission.
 
-The scheduled workflow reads the official OpenWrt versions index.  A new
+The shared workflow reads the official OpenWrt versions index. A new
 stable/oldstable point release in an already registered release series inherits
-that series' verified target rows, bumps the runtime package release and opens
-a pull request.  The normal qualification matrix on the pull request is the
-gate: only a passing pull request is merged, so an unverified OpenWrt release
-never enters the support matrix or the published feed.  A new release series
-(one with no registered rows yet) is reported for manual target review instead
-of being guessed.
-"""
+that series' verified target rows, bumps the runtime package release and adds
+release notes for the qualification pull request. A new release series is
+reported for manual target review instead of being guessed.
 
+All runtime metadata, Makefile, README and release-note updates remain local to
+this adapter; nothing here is hardcoded in the shared implementation.
+"""
 from __future__ import annotations
 
-import argparse
 import json
 import re
-import sys
-import urllib.request
 from pathlib import Path
 
 try:  # executed as a script
@@ -26,7 +22,6 @@ except ImportError:  # imported as scripts.watch_openwrt_releases from tests
     from scripts.atomic_update import replace_files
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSIONS_URL = "https://downloads.openwrt.org/.versions.json"
 REGISTRY = Path("metadata/openwrt-targets.json")
 RUNTIME_METADATA = Path("metadata/rill-runtime.json")
 RUNTIME_RECIPE = Path("package/rill-runtime/Makefile")
@@ -38,14 +33,6 @@ RELEASE_NOTES = Path("docs/release-notes")
 
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 TARGET_ORDER = ("target", "subtarget", "packageArch")
-
-
-def fetch_versions(url: str = VERSIONS_URL) -> dict[str, object]:
-    with urllib.request.urlopen(url, timeout=30) as response:
-        data = json.load(response)
-    if not isinstance(data, dict):
-        raise RuntimeError("unexpected OpenWrt versions index")
-    return data
 
 
 def version_key(version: str) -> tuple[int, int, int]:
@@ -217,58 +204,36 @@ def apply(root: Path, change: dict[str, object]) -> list[str]:
     return [str(path.relative_to(root)) for path in [*updates, notes_path]]
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=ROOT)
-    parser.add_argument("--versions-file", type=Path)
-    parser.add_argument("--versions-url", default=VERSIONS_URL)
-    parser.add_argument("--write", action="store_true")
-    parser.add_argument("--github-output")
-    args = parser.parse_args()
-
-    if args.versions_file:
-        index = json.loads(args.versions_file.read_text(encoding="utf-8"))
-        if not isinstance(index, dict):
-            raise RuntimeError("versions file must contain a JSON object")
-    else:
-        index = fetch_versions(args.versions_url)
-
-    change = plan(args.root, index)
+def detect(root: Path, index: dict) -> dict:
+    change = plan(root, index)
     additions = change["add"]
     manual = change["manualReview"]
     assert isinstance(additions, list) and isinstance(manual, list)
     versions = [str(item["version"]) for item in additions]
     manual_versions = [str(item["version"]) for item in manual]
+    messages: list[str] = []
     if not versions and not manual_versions:
-        print("OpenWrt stable releases already covered: " + ", ".join(change["known"]))
+        messages.append("OpenWrt stable releases already covered: " + ", ".join(change["known"]))
     for item in additions:
         rows = item["targets"]
         assert isinstance(rows, list)
-        print(
+        messages.append(
             f"candidate OpenWrt {item['version']} ({item['pkgtype']}): "
             f"{len(rows)} targets inherited from {item['templateVersion']}"
         )
     for item in manual:
-        print(f"manual review required for OpenWrt {item['version']}: {item['reason']}")
-    if args.write and versions:
-        touched = apply(args.root, change)
-        print("updated: " + ", ".join(touched))
-
-    if args.github_output:
-        lines = {
-            "changed": str(bool(versions)).lower(),
-            "versions": " ".join(versions),
-            "manual": " ".join(manual_versions),
-        }
-        with open(args.github_output, "a", encoding="utf-8") as output:
-            for key, value in lines.items():
-                output.write(f"{key}={value}\n")
-    return 0
+        messages.append(f"manual review required for OpenWrt {item['version']}: {item['reason']}")
+    return {
+        "changed": bool(versions),
+        "versions": versions,
+        "manual": manual_versions,
+        "messages": messages,
+        "state": change,
+    }
 
 
-if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except RuntimeError as error:
-        print(f"ERROR: {error}", file=sys.stderr)
-        sys.exit(2)
+def write(root: Path, detection: dict) -> list[str]:
+    versions = detection["versions"]
+    if not versions:
+        return []
+    return apply(root, detection["state"])
