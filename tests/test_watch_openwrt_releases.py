@@ -185,12 +185,15 @@ class WatchOpenWrtReleasesTests(unittest.TestCase):
         workflow = (
             watch.ROOT / ".github/workflows/watch-openwrt-releases.yml"
         ).read_text(encoding="utf-8")
-        self.assertIn("scripts/watch_openwrt_releases.py --write", workflow)
-        self.assertIn("HEAD_SHA", workflow)
-        self.assertIn("check-runs?per_page=100", workflow)
-        self.assertIn("gh pr merge", workflow)
-        self.assertIn("gh issue create", workflow)
-        self.assertIn("exit 1", workflow)
+        self.assertIn(
+            "uses: hello-yunshu/openwrt-release-automation/.github/actions/watch-openwrt@v1.0.1",
+            workflow,
+        )
+        config = json.loads(
+            (watch.ROOT / ".github/openwrt-release-watch.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(config["adapter"], "scripts/watch_openwrt_releases.py")
+        self.assertEqual(config["waitAttempts"], 330)
 
 
 if __name__ == "__main__":
