@@ -3,12 +3,12 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rill-runtime
 include $(PKG_MAKEFILE_DIR)package-version.mk
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Rill OpenWrt Packages maintainers
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/hello-yunshu/rill-ml.git
-PKG_SOURCE_VERSION:=e5bfa504b41028d8859021df57711ee4c6f8ef0a
+PKG_SOURCE_VERSION:=f5fddba9144e9e5d1d8939dc4848f75c4851bc01
 PKG_SOURCE_SUBDIR:=rill-ml-$(PKG_SOURCE_VERSION)
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_SOURCE_SUBDIR)
 RUST_PKG_LOCKED:=1
