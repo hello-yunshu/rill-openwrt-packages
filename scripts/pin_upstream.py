@@ -39,6 +39,14 @@ METADATA = Path("metadata/rill-runtime.json")
 RECIPE = Path("package/rill-runtime/Makefile")
 VERSION_FILE = Path("VERSION")
 READMES = (Path("README.md"), Path("README.en.md"))
+MANAGER_RECIPE = Path("package/rill-runtime-manager/Makefile")
+RELEASE_NOTES = Path("docs/release-notes")
+# Owned by the Release README Sync workflow: these blocks must keep
+# describing the latest *published* release, not the pending pin.
+RELEASE_MARKERS = (
+    ("<!-- release-version:start -->", "<!-- release-version:end -->"),
+    ("<!-- release-download:start -->", "<!-- release-download:end -->"),
+)
 
 
 def read_metadata(root: Path) -> dict[str, object]:
@@ -72,6 +80,91 @@ def plan(root: Path) -> dict[str, object]:
 
 def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split("."))
+
+
+def _split_release_blocks(path: Path, text: str) -> list[tuple[bool, str]]:
+    """Split README text into (protected, segment) pairs around release markers."""
+    spans: list[tuple[int, int]] = []
+    for start, end in RELEASE_MARKERS:
+        start_count = text.count(start)
+        end_count = text.count(end)
+        if start_count == 0 and end_count == 0:
+            continue
+        if start_count != 1 or end_count != 1:
+            raise RuntimeError(
+                f"{path}: release marker {start!r} must appear exactly once with its end marker"
+            )
+        begin = text.index(start)
+        finish = text.index(end) + len(end)
+        if finish <= begin:
+            raise RuntimeError(f"{path}: release marker {end!r} appears before {start!r}")
+        spans.append((begin, finish))
+    spans.sort()
+    segments: list[tuple[bool, str]] = []
+    cursor = 0
+    for begin, finish in spans:
+        if begin < cursor:
+            raise RuntimeError(f"{path}: release marker blocks must not overlap")
+        if begin > cursor:
+            segments.append((False, text[cursor:begin]))
+        segments.append((True, text[begin:finish]))
+        cursor = finish
+    if cursor < len(text):
+        segments.append((False, text[cursor:]))
+    return segments
+
+
+def _rewrite_readme(
+    path: Path,
+    text: str,
+    *,
+    old_package: str,
+    new_package: str,
+    previous_version: str,
+    version: str,
+    commit: str,
+) -> str:
+    rewritten: list[str] = []
+    for protected, segment in _split_release_blocks(path, text):
+        if protected:
+            rewritten.append(segment)
+            continue
+        updated = segment.replace(old_package, new_package)
+        if version != previous_version:
+            updated = updated.replace(previous_version, version)
+        # The READMEs quote the pinned commit in prose as well as in tables.
+        # Rewrite any 40-hex SHA so the documentation cannot drift behind the
+        # metadata (and heal a README that already drifted).
+        updated = re.sub(r"\b[0-9a-f]{40}\b", commit, updated)
+        rewritten.append(updated)
+    return "".join(rewritten)
+
+
+def _manager_release(root: Path) -> str:
+    recipe = (root / MANAGER_RECIPE).read_text(encoding="utf-8")
+    match = re.search(r"(?m)^PKG_RELEASE:=(\d+)$", recipe)
+    if not match:
+        raise RuntimeError(f"{MANAGER_RECIPE}: expected exactly one numeric PKG_RELEASE")
+    return match.group(1)
+
+
+def _render_release_notes(root: Path, change: dict[str, object]) -> str:
+    version = str(change["version"])
+    release = int(change["release"])
+    commit = str(change["commit"])
+    manager_release = _manager_release(root)
+    drift = [str(path) for path in change.get("drift") or []]
+    drift_note = (
+        "（构建相关漂移：" + "、".join(f"`{path}`" for path in drift) + "）" if drift else ""
+    )
+    lines = [
+        "### 本次补丁内容",
+        "",
+        f"- `rill-runtime-manager` 1.0.0-r{manager_release}（noarch）：保持既有 repair、refresh、compatible 判定不变。",
+        f"- `rill-runtime` {version}-r{release}：运行时 pin 自动推进到上游 rill-ml `{commit}`{drift_note}；本修订触发 Yun 统一源刷新。",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def apply(root: Path, change: dict[str, object]) -> list[str]:
@@ -111,22 +204,28 @@ def apply(root: Path, change: dict[str, object]) -> list[str]:
         root / METADATA: (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode(),
     }
 
-    old_package = f"{previous_version}-r{previous_release}"
-    new_package = f"{version}-r{release}"
     for readme in READMES:
         path = root / readme
         text = path.read_text(encoding="utf-8")
-        updated = text.replace(old_package, new_package)
-        if version != previous_version:
-            updated = updated.replace(previous_version, version)
-        # The READMEs quote the pinned commit in prose as well as in tables.
-        # Rewrite any 40-hex SHA so the documentation cannot drift behind the
-        # metadata (and heal a README that already drifted).
-        updated = re.sub(r"\b[0-9a-f]{40}\b", commit, updated)
+        updated = _rewrite_readme(
+            path,
+            text,
+            old_package=f"{previous_version}-r{previous_release}",
+            new_package=f"{version}-r{release}",
+            previous_version=previous_version,
+            version=version,
+            commit=commit,
+        )
         if updated != text:
             updates[path] = updated.encode()
     replace_files(updates)
-    return [str(path.relative_to(root)) for path in updates]
+    touched = [str(path.relative_to(root)) for path in updates]
+    notes = root / RELEASE_NOTES / f"v{version}-r{release}.md"
+    if not notes.exists():
+        notes.parent.mkdir(parents=True, exist_ok=True)
+        notes.write_text(_render_release_notes(root, change), encoding="utf-8")
+        touched.append(str(notes.relative_to(root)))
+    return touched
 
 
 def main() -> int:
