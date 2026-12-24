@@ -53,10 +53,11 @@ GitHub Actions 的 canonical qualification workflow 从
 [`metadata/openwrt-targets.json`](metadata/openwrt-targets.json) 生成矩阵；该文件是
 OpenWrt Runtime target、package arch、package format 和 Rust target 的唯一事实来源。
 
-这张表只描述仓库实际执行过的 qualification 矩阵。其他架构、其他 OpenWrt
-版本和真实设备必须单独构建、安装、运行并保存证据；当前矩阵覆盖
-x86_64、aarch64_generic、aarch64_cortex-a53/a72/a76 和
-arm_cortex-a7_neon-vfpv4，不能从存在 Rust target 或能够交叉编译推导出
+这张表只描述仓库实际执行过的 qualification 矩阵。当前登记 OpenWrt 24.10.8（IPK）
+以及 25.12.6 / 25.12.7（APK），每个版本覆盖 x86_64、aarch64_generic、
+aarch64_cortex-a53/a72/a76 和 arm_cortex-a7_neon-vfpv4 六个包架构；完整清单以
+`metadata/openwrt-targets.json` 为准。其他架构、其他 OpenWrt 版本和真实设备必须
+单独构建、安装、运行并保存证据，不能从存在 Rust target 或能够交叉编译推导出
 其他设备架构已支持。
 
 ## 快速开始
@@ -124,7 +125,7 @@ APK 示例：
 
     apk add rill-runtime
 
-生成的 IPK 文件名形如 `rill-runtime_1.10.0-4_x86_64.ipk`；Release 资产使用目标限定名。安装后可检查：
+生成的 IPK 文件名形如 `rill-runtime_<版本>-<PKG_RELEASE>_<架构>.ipk`；Release 资产使用目标限定名。安装后可检查：
 
     /usr/bin/rill-runtime --version
 
@@ -147,8 +148,9 @@ Runtime 与 PM/CFI 消费包继续从已配置并验证的 Yun 统一 feed 安�
 
 - <code>package/rill-runtime/Makefile</code>：包版本、release、固定上游 Git commit；
 - <code>metadata/rill-runtime.json</code>：上游 immutable commit、来源类型和包身份；
-- <code>scripts/check_upstream_version.py</code>：检查本仓库是否跟随已发布 Stable；
-- <code>scripts/update_rill_version.py</code>：用于历史 tag 版本同步（当前 stable-main pin 由人工审阅更新）。
+- <code>scripts/check_upstream_version.py</code>：检查 pin 是否与上游 main 一致（<code>inSync</code> / <code>SOURCE_DRIFT</code>）；
+- <code>scripts/pin_upstream.py</code>：推进 upstream pin、更新版本表并生成 release notes，由 Auto-pin workflow 调用；
+- <code>scripts/update_rill_version.py</code>：用于历史 tag 版本同步。
 
 本仓库不把动态 qualification 状态写进长期 metadata。qualification 状态属于
 具体的 GitHub Actions run 和 artifact，避免“旧 metadata 看起来仍然通过”。
@@ -158,12 +160,15 @@ Runtime 与 PM/CFI 消费包继续从已配置并验证的 Yun 统一 feed 安�
     python3 scripts/check_upstream_version.py --json
 
 来源检查会将 metadata 中固定的 commit 与当前 upstream main 对比。上游 main 前进时，
-需要审阅精确 commit、包修订号和 qualification 后再更新 pin。
+`Auto-pin upstream rill-ml` workflow 每天（或收到 rill-ml release 通知时）自动创建或复用
+pin PR：推进精确 commit、递增包修订号、生成 release notes，并在必需检查通过后合并；
+随后由 `main` 上的 qualification 与 promotion workflow 完成发布。也可以手动
+`workflow_dispatch` 触发。
 
 架构能力与证据分层记录在 <code>metadata/architecture-capability.json</code>：package
-保留 OpenWrt/Rust helper 的构建能力；<code>metadata/openwrt-targets.json</code> 中的
-12 个 release/architecture 组合是自动资格矩阵，不代表单凭列入 registry 就已有可发布
-包。Release 资格要求唯一 Stable 包的每一项实际 SDK 包构建、ELF/ABI、元数据和
+保留 OpenWrt/Rust helper 的构建能力；<code>metadata/openwrt-targets.json</code> 中每个
+已启用条目都是自动资格矩阵的一部分，不代表单凭列入 registry 就已有可发布包。
+Release 资格要求唯一 Stable 包的每一项实际 SDK 包构建、ELF/ABI、元数据和
 来源证据全部通过；设备运行资格仍单独记录。下游应使用
 <code>scripts/verify_qualification.py</code> 校验 schema v4 的单 Stable 逐目标证据、实际包
 字节和 release eligibility。
@@ -237,10 +242,14 @@ package 更广泛 OpenWrt/Rust 架构能力的收窄。
 
 ## 目录说明
 
-    package/rill-runtime/             canonical OpenWrt package recipe
+    package/rill-runtime/             canonical Stable package recipe
+    package/rill-runtime-manager/     on-device Runtime package manager recipe
     metadata/rill-runtime.json       immutable upstream/package provenance
+    metadata/openwrt-targets.json    qualification target registry
+    docs/release-notes/              versioned release notes included in Releases
     scripts/check_upstream_version.py Stable drift guard
-    scripts/update_rill_version.py   Stable version update helper
+    scripts/pin_upstream.py          auto-pin helper (version tables + release notes)
+    scripts/update_rill_version.py   historical tag version sync helper
     scripts/verify_qualification.py consumer qualification evidence verifier
     tests/test_upstream_guard.py  Stable provenance mutation tests
     scripts/verify_feed.py         feed layout, semantic index and signature verifier
@@ -249,20 +258,26 @@ package 更广泛 OpenWrt/Rust 架构能力的收窄。
     scripts/release_identity.py     immutable Release identity comparator
     keys/README.md                  key lifecycle and provisioning contract
     .github/workflows/qualify.yml    IPK/APK qualification and evidence
-    .github/workflows/release.yml    exact-run Release promotion
+    .github/workflows/zig-probe.yml  experimental Zig probe gate
+    .github/workflows/release.yml    exact-run Release promotion + README marker sync
     .github/workflows/feed.yml       GitHub Pages feed publication
+    .github/workflows/watch-openwrt-releases.yml
+                                      daily OpenWrt stable release admission
+    .github/workflows/release-readme-sync.yml
+                                      README release marker sync/check
     .github/workflows/repository-contract.yml
                                       lightweight repository contract checks
+    .github/workflows/auto-pin-upstream.yml
+                                      scheduled/manual upstream pin PR
     .github/workflows/sync-rill-version.yml
-                                      scheduled/manual Stable drift PR
+                                      manual Stable drift check
 
 ## 参与贡献
 
 提交包或工作流修改时，请：
 
     git diff --check
-    actionlint .github/workflows/qualify.yml
-    actionlint .github/workflows/sync-rill-version.yml
+    actionlint .github/workflows/*.yml
     bash -n scripts/*.sh
     python3 -m py_compile scripts/*.py
     python3 -m unittest discover -s tests -v
@@ -282,7 +297,7 @@ package 更广泛 OpenWrt/Rust 架构能力的收窄。
 ## 相关链接
 
 - [RillML 上游仓库](https://github.com/hello-yunshu/rill-ml)
-- [RillML v1.10.0 Stable release](https://github.com/hello-yunshu/rill-ml/releases/tag/v1.10.0)
+- [RillML Stable releases](https://github.com/hello-yunshu/rill-ml/releases)
 - [OpenWrt SDK](https://openwrt.org/docs/guide-developer/toolchain/install-buildsystem)
 - [Actions qualification](https://github.com/hello-yunshu/rill-openwrt-packages/actions/workflows/qualify.yml)
 - [English README](README.en.md)

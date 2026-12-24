@@ -50,7 +50,7 @@ Check whether the exact pinned source commit still matches upstream main:
 
     python3 scripts/check_upstream_version.py --json
 
-If upstream main advances, review and pin its exact commit, increment the OpenWrt package release, then qualify that package before promotion.
+If upstream main advances, the `Auto-pin upstream rill-ml` workflow opens (or reuses) a pin pull request that moves the exact commit, increments the package release, and generates the versioned release notes; it merges once the required checks pass, and the `main` qualification and promotion workflows then publish the package. You can also trigger it manually with `workflow_dispatch`.
 
 ## Installation
 
