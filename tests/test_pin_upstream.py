@@ -40,13 +40,23 @@ class ApplyPinTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / "metadata").mkdir()
         (self.root / "package/rill-runtime").mkdir(parents=True)
+        (self.root / "package/rill-runtime-manager").mkdir(parents=True)
+        (self.root / "package/rill-runtime-manager/Makefile").write_text(
+            "PKG_NAME:=rill-runtime-manager\nPKG_RELEASE:=7\n", encoding="utf-8"
+        )
         (self.root / pin_upstream.RECIPE).write_text(RECIPE, encoding="utf-8")
         (self.root / pin_upstream.VERSION_FILE).write_text("1.5.6\n", encoding="utf-8")
         (self.root / pin_upstream.METADATA).write_text(
             json.dumps(METADATA, indent=2) + "\n", encoding="utf-8"
         )
         (self.root / "README.md").write_text(
-            "| 当前来源版本 | <code>1.5.6</code> |\n| 当前包版本 | <code>1.5.6-r9</code> |\n",
+            "| 当前来源版本 | <code>1.5.6</code> |\n| 当前包版本 | <code>1.5.6-r9</code> |\n"
+            "<!-- release-version:start -->\n"
+            "当前版本：[v1.5.6-r9](https://github.com/hello-yunshu/rill-openwrt-packages/releases/tag/v1.5.6-r9)\n"
+            "<!-- release-version:end -->\n"
+            "<!-- release-download:start -->\n"
+            "- [Release 页面](https://github.com/hello-yunshu/rill-openwrt-packages/releases/tag/v1.5.6-r9)\n"
+            "<!-- release-download:end -->\n",
             encoding="utf-8",
         )
         (self.root / "README.en.md").write_text(
@@ -72,8 +82,8 @@ class ApplyPinTest(unittest.TestCase):
         self.assertIn(f"PKG_SOURCE_VERSION:={'a' * 40}", recipe)
         self.assertIn('include $(PKG_MAKEFILE_DIR)package-version.mk', recipe)
         readme = (self.root / "README.md").read_text(encoding="utf-8")
-        self.assertIn("1.5.6-r10", readme)
-        self.assertNotIn("1.5.6-r9", readme)
+        self.assertIn(f"| 当前包版本 | <code>1.5.6-r10</code> |", readme)
+        self.assertIn("| 当前来源版本 | <code>1.5.6</code> |", readme)
 
     def test_runtime_recipe_supports_sdk_staged_version_file(self):
         recipe = (pin_upstream.ROOT / pin_upstream.RECIPE).read_text(encoding="utf-8")
@@ -104,6 +114,35 @@ class ApplyPinTest(unittest.TestCase):
         readme = (self.root / "README.md").read_text(encoding="utf-8")
         self.assertIn("a" * 40, readme)
         self.assertNotIn(stale, readme)
+
+    def test_release_marker_blocks_keep_published_release(self):
+        pin_upstream.apply(self.root, self.change)
+        readme = (self.root / "README.md").read_text(encoding="utf-8")
+        version_start = readme.index("<!-- release-version:start -->")
+        version_end = readme.index("<!-- release-version:end -->")
+        self.assertIn("v1.5.6-r9", readme[version_start:version_end])
+        download_start = readme.index("<!-- release-download:start -->")
+        download_end = readme.index("<!-- release-download:end -->")
+        self.assertIn("v1.5.6-r9", readme[download_start:download_end])
+
+    def test_release_notes_are_generated_for_new_release(self):
+        touched = pin_upstream.apply(self.root, self.change)
+        notes_path = self.root / "docs/release-notes/v1.5.6-r10.md"
+        self.assertIn(str(notes_path.relative_to(self.root)), touched)
+        notes = notes_path.read_text(encoding="utf-8")
+        self.assertIn("`rill-runtime-manager` 1.0.0-r7", notes)
+        self.assertIn("repair", notes)
+        self.assertIn("refresh", notes)
+        self.assertIn("compatible", notes)
+        self.assertIn("1.5.6-r10", notes)
+
+    def test_existing_release_notes_are_not_overwritten(self):
+        notes_path = self.root / "docs/release-notes/v1.5.6-r10.md"
+        notes_path.parent.mkdir(parents=True)
+        notes_path.write_text("handwritten notes\n", encoding="utf-8")
+        touched = pin_upstream.apply(self.root, self.change)
+        self.assertEqual(notes_path.read_text(encoding="utf-8"), "handwritten notes\n")
+        self.assertNotIn(str(notes_path.relative_to(self.root)), touched)
 
 
 if __name__ == "__main__":

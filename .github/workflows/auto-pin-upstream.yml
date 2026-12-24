@@ -77,24 +77,30 @@ jobs:
           branch="chore/auto-pin-${COMMIT:0:7}-${VERSION}-r${RELEASE}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "${branch}"
-          git add VERSION metadata/rill-runtime.json package/rill-runtime/Makefile README.md README.en.md
+          git add VERSION metadata/rill-runtime.json package/rill-runtime/Makefile README.md README.en.md docs/release-notes
+          if git diff --cached --quiet; then
+            echo "::notice::pin 改动与 main 已有内容一致，跳过"
+            exit 0
+          fi
           git commit -m "chore(release): rill-runtime ${VERSION}-r${RELEASE}"
-          git push origin "${branch}"
-          gh pr create --repo "${GITHUB_REPOSITORY}" --base main --head "${branch}" \
-            --title "chore(release): rill-runtime ${VERSION}-r${RELEASE}" \
-            --body "自动把 upstream pin 推进到 ${COMMIT}（构建相关漂移已由 scripts/pin_upstream.py 分类）。仍需完整 qualification 与既有 release 门禁通过才会发布。"
-          pr="$(gh pr view "${branch}" --repo "${GITHUB_REPOSITORY}" --json number --jq .number)"
+          # A previous run may have left the auto-pin branch (and its PR)
+          # behind after a failed check; update and reuse it instead of
+          # failing on a non-fast-forward push or opening a duplicate PR.
+          if git ls-remote --exit-code --heads origin "refs/heads/${branch}" >/dev/null 2>&1; then
+            git fetch origin "${branch}"
+            git push --force-with-lease="refs/heads/${branch}:$(git rev-parse FETCH_HEAD)" \
+              origin "HEAD:refs/heads/${branch}"
+          else
+            git push origin "HEAD:refs/heads/${branch}"
+          fi
+          pr="$(gh pr list --repo "${GITHUB_REPOSITORY}" --head "${branch}" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "${pr}" ]; then
+            gh pr create --repo "${GITHUB_REPOSITORY}" --base main --head "${branch}" \
+              --title "chore(release): rill-runtime ${VERSION}-r${RELEASE}" \
+              --body "自动把 upstream pin 推进到 ${COMMIT}（构建相关漂移已由 scripts/pin_upstream.py 分类）。仍需完整 qualification 与既有 release 门禁通过才会发布。" >/dev/null
+            pr="$(gh pr view "${branch}" --repo "${GITHUB_REPOSITORY}" --json number --jq .number)"
+          fi
           # 只有规则集要求的检查通过后 mergeStateStatus 才会变成 CLEAN；
           # 不必等完整矩阵跑完，main 上的 qualification 仍会全量执行。
-          for _ in $(seq 1 80); do
-            state="$(gh pr view "${pr}" --repo "${GITHUB_REPOSITORY}" --json mergeStateStatus --jq .mergeStateStatus)"
-            case "${state}" in
-              CLEAN) break ;;
-              BEHIND) gh pr update-branch "${pr}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 || true ;;
-              DIRTY) echo "::error::pin PR 与 main 冲突"; exit 1 ;;
-            esac
-            sleep 15
-          done
-          test "${state}" = CLEAN
+          bash scripts/wait_pr_clean.sh "${pr}" 80
           gh pr merge "${pr}" --repo "${GITHUB_REPOSITORY}" --merge --delete-branch

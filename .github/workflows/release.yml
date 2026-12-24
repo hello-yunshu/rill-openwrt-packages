@@ -154,6 +154,58 @@ jobs:
           else
             gh release create "$TAG" "${release_args[@]}" --notes "$notes"
           fi
+      - name: Sync README release markers
+        if: ${{ steps.release.outputs.publish == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.PIN_PUSH_TOKEN || secrets.FEED_DISPATCH_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::notice::未配置 PIN_PUSH_TOKEN / FEED_DISPATCH_TOKEN，跳过 README release 标记同步"
+            exit 0
+          fi
+          # A release created with GITHUB_TOKEN does not trigger the separate
+          # Release README Sync workflow, so refresh the markers right here
+          # with the same shared renderer that workflow uses.
+          git fetch --force --tags origin
+          gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json tagName,url,assets > "$RUNNER_TEMP/release.json"
+          tooling="$RUNNER_TEMP/release-readme-sync"
+          rm -rf "${tooling}"
+          git clone --depth 1 --branch release-readme-sync-v3 \
+            https://github.com/hello-yunshu/luci-app-nginx-manager.git "${tooling}"
+          python3 "${tooling}/.github/scripts/release_readme_sync.py" \
+            --repo "${GITHUB_REPOSITORY}" --tag "${TAG}" --release-json "$RUNNER_TEMP/release.json" \
+            --readme README.md --readme README.en.md \
+            --package-makefile package/rill-runtime/Makefile --asset-prefix rill-runtime \
+            --tag-format version-r-release --git-root .
+          if git diff --quiet -- README.md README.en.md; then
+            echo "README release markers already in sync for ${TAG}"
+            exit 0
+          fi
+          branch="release-readme-sync/${TAG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "${branch}"
+          git add README.md README.en.md
+          git commit -m "docs(readme): sync release metadata for ${TAG}"
+          # Push with the PAT so the pull_request checks actually run.
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads origin "refs/heads/${branch}" >/dev/null 2>&1; then
+            git push --force origin "HEAD:refs/heads/${branch}"
+          else
+            git push origin "HEAD:refs/heads/${branch}"
+          fi
+          pr="$(gh pr list --repo "${GITHUB_REPOSITORY}" --head "${branch}" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "${pr}" ]; then
+            gh pr create --repo "${GITHUB_REPOSITORY}" --base main --head "${branch}" \
+              --title "docs(readme): sync release metadata for ${TAG}" \
+              --body "Automated README release marker sync for ${TAG} after publishing the release." >/dev/null
+            pr="$(gh pr view "${branch}" --repo "${GITHUB_REPOSITORY}" --json number --jq .number)"
+          fi
+          bash scripts/wait_pr_clean.sh "${pr}" 40
+          gh pr merge "${pr}" --repo "${GITHUB_REPOSITORY}" --merge --delete-branch
       - name: Trigger unified feed refresh
         if: ${{ steps.release.outputs.publish == 'true' }}
         env:
