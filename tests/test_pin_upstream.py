@@ -16,6 +16,7 @@ PKG_NAME:=rill-runtime
 include $(PKG_MAKEFILE_DIR)package-version.mk
 PKG_RELEASE:=9
 PKG_SOURCE_VERSION:=1e962a82443088229714877eee98617f1596eee8
+PKG_MIRROR_HASH:=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 """
 
 METADATA = {
@@ -66,6 +67,7 @@ class ApplyPinTest(unittest.TestCase):
         self.change = {
             "changed": True,
             "commit": "a" * 40,
+            "mirrorHash": "c" * 64,
             "version": "1.5.6",
             "release": 10,
             "previousVersion": "1.5.6",
@@ -80,6 +82,7 @@ class ApplyPinTest(unittest.TestCase):
         recipe = (self.root / pin_upstream.RECIPE).read_text(encoding="utf-8")
         self.assertIn("PKG_RELEASE:=10", recipe)
         self.assertIn(f"PKG_SOURCE_VERSION:={'a' * 40}", recipe)
+        self.assertIn(f"PKG_MIRROR_HASH:={'c' * 64}", recipe)
         self.assertIn('include $(PKG_MAKEFILE_DIR)package-version.mk', recipe)
         readme = (self.root / "README.md").read_text(encoding="utf-8")
         self.assertIn(f"| 当前包版本 | <code>1.5.6-r10</code> |", readme)
@@ -99,6 +102,7 @@ class ApplyPinTest(unittest.TestCase):
         self.assertEqual(metadata["upstream"]["tag"], "stable-main-aaaaaaa")
         self.assertEqual(metadata["upstream"]["version"], "1.5.7")
         self.assertEqual(metadata["upstream"]["commit"], "a" * 40)
+        self.assertEqual(metadata["upstream"]["mirrorSha256"], "c" * 64)
         self.assertEqual(metadata["package"], {
             "name": "rill-runtime", "version": "1.5.7", "release": 1,
         })

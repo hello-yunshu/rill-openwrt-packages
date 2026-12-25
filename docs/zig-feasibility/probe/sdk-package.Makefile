@@ -25,7 +25,7 @@ define Package/@NAME@
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Rill Zig runtime probe (experimental; not the Runtime)
-  DEPENDS:=+libc
+  DEPENDS:=@PKG_DEPENDS@
 endef
 
 define Package/@NAME@/description

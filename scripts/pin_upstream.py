@@ -25,6 +25,7 @@ try:  # executed as a script
         latest_main_commit,
         latest_release,
     )
+    from openwrt_git_mirror import mirror_sha256
 except ImportError:  # imported as scripts.pin_upstream from tests
     from scripts.atomic_update import replace_files
     from scripts.check_upstream_version import (
@@ -33,6 +34,7 @@ except ImportError:  # imported as scripts.pin_upstream from tests
         latest_main_commit,
         latest_release,
     )
+    from scripts.openwrt_git_mirror import mirror_sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 METADATA = Path("metadata/rill-runtime.json")
@@ -67,11 +69,13 @@ def plan(root: Path) -> dict[str, object]:
     if version != current_version and _version_key(version) <= _version_key(current_version):
         raise RuntimeError(f"upstream Stable {version} does not advance {current_version}")
     release = 1 if version != current_version else int(str(package["release"])) + 1
+    mirror_hash = mirror_sha256(str(upstream["repository"]), commit, f"rill-ml-{commit}")
     return {
         "changed": True,
         "commit": commit,
         "version": version,
         "release": release,
+        "mirrorHash": mirror_hash,
         "drift": drift,
         "previousVersion": current_version,
         "previousRelease": int(str(package["release"])),
@@ -172,6 +176,9 @@ def apply(root: Path, change: dict[str, object]) -> list[str]:
     version = str(change["version"])
     release = int(change["release"])
     commit = str(change["commit"])
+    mirror_hash = str(change["mirrorHash"])
+    if not re.fullmatch(r"[0-9a-f]{64}", mirror_hash):
+        raise RuntimeError("mirrorHash is not a SHA-256 digest")
     previous_version = str(change["previousVersion"])
     previous_release = int(change["previousRelease"])
 
@@ -179,6 +186,7 @@ def apply(root: Path, change: dict[str, object]) -> list[str]:
     replacements = {
         r"^PKG_RELEASE:=.*$": f"PKG_RELEASE:={release}",
         r"^PKG_SOURCE_VERSION:=.*$": f"PKG_SOURCE_VERSION:={commit}",
+        r"^PKG_MIRROR_HASH:=.*$": f"PKG_MIRROR_HASH:={mirror_hash}",
     }
     for pattern, line in replacements.items():
         recipe, count = re.subn(pattern, line, recipe, count=1, flags=re.MULTILINE)
@@ -195,6 +203,7 @@ def apply(root: Path, change: dict[str, object]) -> list[str]:
             "commit": commit,
             "releaseUrl": f"https://github.com/hello-yunshu/rill-ml/commit/{commit}",
             "archiveUrl": f"https://github.com/hello-yunshu/rill-ml/archive/{commit}.tar.gz",
+            "mirrorSha256": mirror_hash,
         }
     )
     package.update({"version": version, "release": release})

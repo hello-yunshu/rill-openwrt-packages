@@ -149,9 +149,12 @@ def render_recipe(zig: str, target: str, source_dir: Path, root: Path = ROOT,
     copy = " \\\n\t\t".join(str(path) for path in sources)
     link = " -dynamic -lc" if item["linkMode"] == "dynamic-musl" else ""
     extra = ""
+    depends = "+libc"
     if engine_lib is not None:
         extra = f" -L {Path(engine_lib).parent} -L $(TOOLCHAIN_DIR)/lib -lgcc_s {Path(engine_lib)}"
+        depends += " +libgcc"
     values = {
+        "@PKG_DEPENDS@": depends,
         "@NAME@": item["name"],
         "@VERSION@": item["version"],
         "@RELEASE@": str(item["release"]),

@@ -8,12 +8,13 @@
     "sourceType": "immutable-git-commit",
     "releaseUrl": "https://github.com/hello-yunshu/rill-ml/commit/f5fddba9144e9e5d1d8939dc4848f75c4851bc01",
     "archiveUrl": "https://github.com/hello-yunshu/rill-ml/archive/f5fddba9144e9e5d1d8939dc4848f75c4851bc01.tar.gz",
+    "mirrorSha256": "c6742f6253bffda874c059cfac4555226b71bb1758711053e598394f7d2a7172",
     "sourcePatches": []
   },
   "package": {
     "name": "rill-runtime",
     "version": "1.10.0",
-    "release": 5,
+    "release": 6,
     "canonicalRecipe": "package/rill-runtime/Makefile",
     "binary": "/usr/bin/rill-runtime"
   }
