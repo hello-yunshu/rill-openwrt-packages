@@ -53,6 +53,14 @@ jobs:
         with:
           ref: main
           token: ${{ secrets.PIN_PUSH_TOKEN || secrets.FEED_DISPATCH_TOKEN }}
+      - name: Install reproducible archive tools
+        if: steps.token.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y zstd
+          fi
       - name: Advance the pin
         id: pin
         if: steps.token.outputs.ready == 'true'

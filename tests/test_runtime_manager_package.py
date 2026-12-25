@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -173,10 +174,13 @@ class RuntimeManagerPackageTests(unittest.TestCase):
         package_definition = makefile.split("define Package/rill-runtime-manager\n", 1)[1].split("endef", 1)[0]
         install = makefile.split("define Package/rill-runtime-manager/install", 1)[1]
         self.assertIn("PKGARCH:=all", package_definition)
+        self.assertIn("DEPENDS:=+rpcd +jshn +jsonfilter +usign", package_definition)
         self.assertIn('include $(PKG_MAKEFILE_DIR)package-version.mk', makefile)
         self.assertTrue((PACKAGE / "VERSION").is_file())
         self.assertTrue((PACKAGE / "package-version.mk").is_symlink())
         self.assertRegex(makefile, r"define Build/Compile\s+:\s*endef")
+        self.assertIn("define Package/rill-runtime-manager/postinst", makefile)
+        self.assertIn("/etc/init.d/rpcd reload", makefile)
         self.assertNotIn("/usr/bin/rill-runtime", install)
         self.assertNotIn("/usr/bin/rill-runtime", str(PACKAGE / "files"))
 
@@ -189,6 +193,13 @@ class RuntimeManagerPackageTests(unittest.TestCase):
         self.assertIn("apk info -e rill-runtime", makefile)
         self.assertIn("rill-runtime-preview", makefile)
         self.assertIn("refusing to overwrite", makefile)
+        self.assertIn("DEPENDS:=+libc", makefile)
+        self.assertIn("PKG_LICENSE_FILES:=LICENSE-MIT", makefile)
+        self.assertNotIn("PROVIDES:=rill-runtime", makefile)
+        mirror_hash = re.search(r"(?m)^PKG_MIRROR_HASH:=([0-9a-f]{64})$", makefile)
+        self.assertIsNotNone(mirror_hash)
+        metadata = json.loads((ROOT / "metadata/rill-runtime.json").read_text())
+        self.assertEqual(metadata["upstream"]["mirrorSha256"], mirror_hash.group(1))
 
     def test_status_reports_missing_configured_feed(self):
         result, payload, _ = self.invoke("status")

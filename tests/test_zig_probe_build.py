@@ -43,6 +43,16 @@ class RecipeRenderingTests(unittest.TestCase):
         self.assertIn(f"PKG_VERSION:={item['version']}", text)
         self.assertIn(item["binary"], text)
         self.assertIn("ZIG_OPTIMIZE:=ReleaseSmall", text)
+        self.assertIn("DEPENDS:=+libc\n", text)
+
+    def test_engine_probe_declares_libgcc_runtime_dependency(self):
+        with tempfile.TemporaryDirectory() as directory:
+            engine_lib = Path(directory) / "libengine.a"
+            engine_lib.write_bytes(b"engine")
+            text = render_recipe("/tmp/zig", "x86_64-linux-musl",
+                                 ROOT / "docs/zig-feasibility/probe",
+                                 engine_lib=engine_lib)
+        self.assertIn("DEPENDS:=+libc +libgcc\n", text)
 
     def test_recipe_does_not_touch_the_stable_recipe_or_binary(self):
         text = self.render()
